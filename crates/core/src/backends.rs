@@ -79,6 +79,12 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         }
         // The first start's preload, the same: it warmed pipelines in 16 processes of up to a
         // gigabyte each on 16 GB (2026-11-30).
+        // With swap on a disk, title memory goes back to RAM (VIctory's default on 16 GB keeps
+        // up to 4 GB of it in the card's memory to spare RAM): 2 GB of an 8 GB card held those
+        // copies, and 5,887 textures waited for room, objects drawn without them (2026-11-30).
+        if low_ram() && crate::memguard::disk_swap_for_run() > 0 && !cfg.env.contains_key("VICTORY_WINDOWS_BAR_MB") {
+            args.extend(["--set".into(), format!("VICTORY_WINDOWS_BAR_MB={VICTORY_SWAP_WINDOWS_BAR_MB}")]);
+        }
         if low_ram() && !cfg.env.contains_key("VICTORY_PRELOAD_JOBS") {
             args.extend(["--set".into(), format!("VICTORY_PRELOAD_JOBS={VICTORY_LOW_RAM_PRELOAD_JOBS}")]);
         }
@@ -154,6 +160,9 @@ pub fn has_play(exe: &Path) -> bool {
 
 /// Shader workers for VIctory-NVIDIA on a PC of 16 GB or less.
 pub const VICTORY_LOW_RAM_WORKERS: usize = 3;
+/// Title memory VIctory keeps in the card's memory on a PC of 16 GB or less with swap on a disk,
+/// in MB (`VICTORY_WINDOWS_BAR_MB`; 4096 by default there): the rest is the textures'.
+pub const VICTORY_SWAP_WINDOWS_BAR_MB: u64 = 1024;
 /// Preload processes (and translation threads) for VIctory-NVIDIA on a PC of 16 GB or less.
 pub const VICTORY_LOW_RAM_PRELOAD_JOBS: usize = 4;
 

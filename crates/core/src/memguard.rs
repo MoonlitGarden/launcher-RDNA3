@@ -87,6 +87,12 @@ fn host() -> Option<Host> {
     })
 }
 
+/// Swap on a disk on this machine, in bytes (0 in tests: a run's choices do not follow the PC
+/// the tests run on).
+pub fn disk_swap_for_run() -> u64 {
+    if cfg!(test) { 0 } else { disk_swap(&std::fs::read_to_string("/proc/swaps").unwrap_or_default()) }
+}
+
 /// The swap that is not zram (`/proc/swaps`, sizes in KiB), in bytes.
 fn disk_swap(swaps: &str) -> u64 {
     swaps
