@@ -126,7 +126,7 @@ fn parse_mem_total(info: &str) -> Option<u64> {
 }
 
 /// Proton's trace channels with `PROTON_LOG=1` when nothing sets WINEDEBUG: its default adds
-/// `+seh,+unwind,+debugstr`, which under ScarlettPort wrote 1.5 GB in 11 minutes (a line per
+/// `+seh,+unwind,+debugstr`, which wrote 1.5 GB in 11 minutes in one run (a line per
 /// `QueryWorkingSetEx` and per exception), slowed the game, and filled memory with the file's
 /// pages, counted against the game's ceiling.
 pub const LIGHT_WINEDEBUG: &str = "+timestamp,+pid,+tid,+threadname,+loaddll,+mscoree";

@@ -1,6 +1,6 @@
 ---
 name: run-launcher
-description: Build, run, and drive the SixLauncher window (Tauri) and its `sixlauncher` CLI. Use when asked to start or open the launcher, run its tests, build it, take a screenshot of its UI, click through its tabs, or wire it to a local ScarlettPort build.
+description: Build, run, and drive the SixLauncher window (Tauri) and its `sixlauncher` CLI. Use when asked to start or open the launcher, run its tests, build it, take a screenshot of its UI, click through its tabs, or wire it to a local VIctory build.
 ---
 
 SixLauncher is a Rust workspace (`crates/core`, `crates/cli`, `app` = Tauri 2 window, `ui` = plain

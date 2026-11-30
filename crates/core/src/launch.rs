@@ -145,7 +145,7 @@ fn victory_pipeline_cache(launch: &mut Launch, cfg: &Config) {
 
 /// Brings the vkd3d-proton DLLs in Proton's prefix `compat`/pfx level with those of the Proton
 /// in `proton`, and says what it changed. Proton copies them into the prefix only when its
-/// prefix version changes, and only through its `run` verbs: ScarlettPort runs through
+/// prefix version changes, and only through its `run` verbs: VIctory runs through
 /// `runinprefix`, which copies nothing, and a newer build of the same Proton (its
 /// bleeding-edge branch, same prefix version 11.0-100) left the prefix on the old d3d12core,
 /// whose shader compiler recursed forever on seven of the title's compute programs
@@ -557,13 +557,13 @@ mod tests {
         let h = TempHome::new();
         let (cfg, ..) = victory_config(&h);
         let runner = Runner::from_config(&cfg).unwrap();
-        let exe = Path::new("/rt/scarlett.exe");
-        let args = ["prepare".to_string()];
+        let exe = Path::new("/rt/victory.exe");
+        let args = ["preload".to_string()];
         assert_eq!(runner.argv_console(exe, &args)[1], "waitforexitandrun", "no prefix yet: Proton creates it");
         let pfx = cfg.prefix().join("pfx");
         fs::create_dir_all(&pfx).unwrap();
         fs::write(pfx.join("system.reg"), "").unwrap();
-        assert_eq!(&runner.argv_console(exe, &args)[1..], ["runinprefix", "/rt/scarlett.exe", "prepare"]);
+        assert_eq!(&runner.argv_console(exe, &args)[1..], ["runinprefix", "/rt/victory.exe", "preload"]);
         assert_eq!(runner.argv(exe, &args)[1], "waitforexitandrun", "the game still goes through steam.exe");
     }
 

@@ -58,7 +58,7 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
             args.extend(["--set".into(), format!("{k}={v}")]);
         }
         // VIctory's own FULLSCREEN (aspect-fitted, centred, a black window behind) is off: the
-        // window is the launcher's mode, borderless covering the monitor as in ScarlettPort.
+        // window is the launcher's mode, borderless covering the whole monitor.
         args.extend(["--set".into(), "VICTORY_FULLSCREEN=".into()]);
         // The start's notice (frame generation, audio, the first start's restart) to the log the
         // launcher shows, not drawn over the game's first 30 seconds (SixLauncher's fork, panel.rs).
@@ -71,6 +71,13 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         // bar): `play`'s own preload on a new build's first start is skipped (a warm-up of 0
         // seconds is no restart either, play.rs).
         args.extend(["--set".into(), "VICTORY_WARMUP_RESTART=0".into()]);
+        // Textures no shader read lately leave the card under pressure, for those waiting: on an
+        // 8 GB card 1,502 to 5,887 textures waited for room with every texture still named by a
+        // slot (slot eviction let none go) and objects were drawn without them (2026-11-30).
+        // VIctory turned it off for foliage that flickered; untextured objects are worse.
+        if !cfg.env.contains_key("VICTORY_SAMPLED_EVICT") {
+            args.extend(["--set".into(), "VICTORY_SAMPLED_EVICT=1".into()]);
+        }
         // A PC of 16 GB or less: fewer shaders made at once (8 workers otherwise). The driver
         // compiles in the game's process, up to a gigabyte each; 7 at once on 16 GB filled the
         // memory, compiles failed (0x8007000E) and the memory guard ended the game (2026-11-30).
@@ -87,6 +94,12 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         }
         if low_ram() && !cfg.env.contains_key("VICTORY_PRELOAD_JOBS") {
             args.extend(["--set".into(), format!("VICTORY_PRELOAD_JOBS={VICTORY_LOW_RAM_PRELOAD_JOBS}")]);
+        }
+        // The player's own VICTORY_ variables (Opções avançadas, `[env]`): `play` clears those it
+        // does not keep, so they go as switches too (`VICTORY_WINDOWS_BAR_MB` there never reached
+        // the game, and the launcher's own value was left out for it).
+        for (k, v) in cfg.env.iter().filter(|(k, _)| k.starts_with("VICTORY_")) {
+            args.extend(["--set".into(), format!("{k}={v}")]);
         }
         let env = BTreeMap::from([
             ("VICTORY_GAME_DIR".into(), to_windows(&game)),
@@ -117,6 +130,9 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         ("VICTORY_MENU_F1".to_owned(), "0".to_owned()),
         ("VICTORY_ADVISOR_FIRST".to_owned(), "0".to_owned()),
     ]);
+    if !cfg.env.contains_key("VICTORY_SAMPLED_EVICT") {
+        env.insert("VICTORY_SAMPLED_EVICT".into(), "1".into());
+    }
     if low_ram() && !cfg.env.contains_key("VICTORY_PIPELINE_WORKERS") {
         env.insert("VICTORY_PIPELINE_WORKERS".into(), VICTORY_LOW_RAM_WORKERS.to_string());
     }
@@ -274,7 +290,7 @@ mod tests {
         let played = plan(&cfg, &game.join("bin/title.exe")).unwrap();
         assert_eq!(
             played.args,
-            ["play", &paths::to_windows(&game.join("bin/title.exe")), "--series-s", "--set", "VICTORY_FULLSCREEN=", "--set", "VICTORY_NOTICE=log", "--set", "VICTORY_MENU_F1=0", "--set", "VICTORY_ADVISOR_FIRST=0", "--set", "VICTORY_WARMUP_RESTART=0"],
+            ["play", &paths::to_windows(&game.join("bin/title.exe")), "--series-s", "--set", "VICTORY_FULLSCREEN=", "--set", "VICTORY_NOTICE=log", "--set", "VICTORY_MENU_F1=0", "--set", "VICTORY_ADVISOR_FIRST=0", "--set", "VICTORY_WARMUP_RESTART=0", "--set", "VICTORY_SAMPLED_EVICT=1"],
             "the fork's own start, its start notice to the log"
         );
         assert!(!played.args.iter().any(|a| a.starts_with("VICTORY_WINDOW_")), "windowed: nothing set");
@@ -284,7 +300,14 @@ mod tests {
         let windowed = plan(&cfg, &game.join("bin/title.exe")).unwrap();
         // As `--set` switches: `play` clears VICTORY_ variables it does not keep.
         let sets: Vec<&str> = windowed.args.windows(2).filter(|w| w[0] == "--set").map(|w| w[1].as_str()).collect();
-        assert_eq!(sets, ["VICTORY_WINDOW_MODE=borderless", "VICTORY_WINDOW_MAX=1600x900", "VICTORY_WINDOW_TOPMOST=1", "VICTORY_FULLSCREEN=", "VICTORY_NOTICE=log", "VICTORY_MENU_F1=0", "VICTORY_ADVISOR_FIRST=0", "VICTORY_WARMUP_RESTART=0"]);
+        assert_eq!(sets, ["VICTORY_WINDOW_MODE=borderless", "VICTORY_WINDOW_MAX=1600x900", "VICTORY_WINDOW_TOPMOST=1", "VICTORY_FULLSCREEN=", "VICTORY_NOTICE=log", "VICTORY_MENU_F1=0", "VICTORY_ADVISOR_FIRST=0", "VICTORY_WARMUP_RESTART=0", "VICTORY_SAMPLED_EVICT=1"]);
+        let mut mine = cfg.clone();
+        mine.game.args.clear();
+        mine.env.insert("VICTORY_SAMPLED_EVICT".into(), "0".into());
+        mine.env.insert("VICTORY_WINDOWS_BAR_MB".into(), "1024".into());
+        let sets: Vec<String> = plan(&mine, &game.join("bin/title.exe")).unwrap().args.windows(2).filter(|w| w[0] == "--set").map(|w| w[1].clone()).collect();
+        assert!(sets.contains(&"VICTORY_SAMPLED_EVICT=0".to_owned()) && !sets.contains(&"VICTORY_SAMPLED_EVICT=1".to_owned()), "the player's value wins: {sets:?}");
+        assert!(sets.contains(&"VICTORY_WINDOWS_BAR_MB=1024".to_owned()), "a VICTORY_ variable of the player's reaches `play`: {sets:?}");
         assert!(!windowed.env.contains_key("VICTORY_WINDOW_MODE"));
         cfg.game.args = vec!["-x".into()];
         let plan = plan(&cfg, &game.join("bin/title.exe")).unwrap();

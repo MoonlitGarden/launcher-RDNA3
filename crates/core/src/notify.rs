@@ -168,7 +168,7 @@ mod tests {
     }
 
     fn manifest(victory: Option<Asset>, xcl: Option<Asset>) -> Manifest {
-        Manifest { schema: 1, published_at: None, run_url: None, victory, xcl, scarlett: None, recommended: None, builds: vec![], candidates: vec![], missing: false }
+        Manifest { schema: 1, published_at: None, run_url: None, victory, xcl, recommended: None, builds: vec![], candidates: vec![], missing: false }
     }
 
     #[test]

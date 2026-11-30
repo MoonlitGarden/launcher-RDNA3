@@ -404,8 +404,8 @@ impl Runner {
         argv
     }
 
-    /// The command line for a console tool whose output the launcher reads (ScarlettPort's
-    /// `scarlett prepare`). Proton's `run` verbs start the program through its steam.exe, and
+    /// The command line for a console tool whose output the launcher reads (VIctory's `play`
+    /// and `preload`). Proton's `run` verbs start the program through its steam.exe, and
     /// Wine then gives a console program a console window of its own: the output lands there,
     /// not in the launcher. `runinprefix` runs Wine directly in the prefix, so the program
     /// writes to the launcher's pipes and no window opens. A prefix Proton has not created yet

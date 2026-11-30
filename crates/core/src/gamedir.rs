@@ -215,7 +215,7 @@ pub fn resolve_exe(info: &GameInfo) -> Result<PathBuf> {
     )))
 }
 
-// -- finding a game folder (ported from ScarlettPort's first run) ----------------------------
+// -- finding a game folder ---------------------------------------------------------------------
 
 /// How long [`search`] may take before it stops by itself.
 pub const SEARCH_LIMIT: std::time::Duration = std::time::Duration::from_secs(25);

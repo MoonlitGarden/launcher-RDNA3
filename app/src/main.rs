@@ -585,7 +585,7 @@ fn start(app: AppHandle, running: &Running, l: launch::Launch, runner: Runner, o
         Arc::new(move |stream: &'static str, line: String| {
             writeln!(log.lock().unwrap(), "{line}").ok();
             on_line(&app, &line);
-            // The window gets a share of the lines (the file gets them all): ScarlettPort writes
+            // The window gets a share of the lines (the file gets them all): a backend can write
             // tens of long lines a second, and every one sent to the window cost WebKit memory it
             // kept, 2.9 GB in a 7-minute run on a 16 GB PC (2026-11-29).
             let (pass, dropped) = gate.lock().unwrap().admit(&line, std::time::Instant::now());

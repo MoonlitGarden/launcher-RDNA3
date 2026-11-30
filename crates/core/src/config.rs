@@ -16,7 +16,7 @@ use crate::{Error, Result};
 #[serde(rename_all = "lowercase")]
 pub enum BackendKind {
     /// VIctory: VIctory-NVIDIA's build on NVIDIA cards, VIctory-AMD's on AMD (the default).
-    /// `scarlett` (ScarlettPort, no longer built since 2026-11-30) reads as VIctory.
+    /// An older configuration's other backend name reads as VIctory.
     #[default]
     #[serde(alias = "scarlett")]
     Victory,
@@ -144,8 +144,8 @@ pub enum WindowMode {
     Borderless,
 }
 
-/// The game's window (`[window]`; before 2026-11-30 `[scarlett] window_*`, read from there
-/// when this section is missing).
+/// The game's window (`[window]`; an older configuration's window settings are read into it
+/// when this section is missing, [`Config::from_toml`]).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WindowSection {
@@ -174,7 +174,7 @@ pub struct BackendSection {
     /// `update::host_card`). On unless the player picks one by hand.
     pub auto: bool,
     pub kind: BackendKind,
-    /// victory.exe, xcl.exe or scarlett.exe: the backend's Windows build.
+    /// victory.exe or xcl.exe: the backend's Windows build.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exe: Option<PathBuf>,
     pub console: Console,
@@ -201,11 +201,11 @@ impl Default for BackendSection {
     }
 }
 
-/// The backend for a card of `vendor` (None: no card found): VIctory-NVIDIA on NVIDIA's,
-/// ScarlettPort on every other.
+/// The backend for a card of `vendor` (None: no card found): VIctory on every card, its build
+/// VIctory-NVIDIA's on NVIDIA and VIctory-AMD's on AMD.
 pub fn backend_for(_vendor: Option<crate::gpu::Vendor>) -> BackendKind {
     // VIctory on every card: VIctory-NVIDIA's build on NVIDIA, VIctory-AMD's on AMD (the builder
-    // says each build's `card`). ScarlettPort is no longer built (2026-11-30).
+    // says each build's `card`).
     BackendKind::Victory
 }
 
@@ -316,8 +316,8 @@ pub struct Config {
     pub backend: BackendSection,
     /// The game's window.
     pub window: WindowSection,
-    /// A configuration from before 2026-11-30: ScarlettPort's settings, read once for their
-    /// window settings ([`Config::from_toml`]) and not written back.
+    /// An older configuration's backend section, read once for its window settings
+    /// ([`Config::from_toml`]) and not written back.
     #[serde(rename = "scarlett", skip_serializing)]
     legacy_scarlett: Option<toml::Table>,
     pub runner: RunnerSection,
@@ -453,7 +453,7 @@ pub fn save(cfg: &Config) -> Result<PathBuf> {
     Ok(path)
 }
 
-/// The backend a file name suggests: `victory.exe`, `xcl.exe` or `scarlett.exe`.
+/// The backend a file name suggests: `victory.exe` or `xcl.exe`.
 pub fn guess_backend(exe: &Path) -> Option<BackendKind> {
     let name = exe.file_name()?.to_string_lossy().to_lowercase();
     BackendKind::ALL.into_iter().find(|k| name.starts_with(k.name()))
@@ -535,11 +535,11 @@ mod tests {
     fn guesses_backend_from_name() {
         assert_eq!(guess_backend(Path::new("/x/victory.exe")), Some(BackendKind::Victory));
         assert_eq!(guess_backend(Path::new("/x/XCL.EXE")), Some(BackendKind::Xcl));
-        assert_eq!(guess_backend(Path::new("/x/scarlett.exe")), None, "ScarlettPort is gone");
+        assert_eq!(guess_backend(Path::new("/x/scarlett.exe")), None, "no such backend");
     }
 
     #[test]
-    fn a_scarlettport_configuration_keeps_its_window() {
+    fn an_older_configuration_keeps_its_window() {
         let cfg = Config::from_toml("[backend]\nkind = \"scarlett\"\n\n[scarlett]\npreset = \"look\"\nwindow_mode = \"borderless\"\nwindow_max = \"1600x900\"\nalways_on_top = true\n").unwrap();
         assert_eq!(cfg.backend.kind, BackendKind::Victory);
         assert_eq!(cfg.window, WindowSection { mode: WindowMode::Borderless, max: "1600x900".into(), always_on_top: true });

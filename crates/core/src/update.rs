@@ -1,11 +1,11 @@
 //! Keeps the backends up to date from the builds SixLauncher Builder publishes.
 //!
-//! Every 3 hours that service (SixLauncher/builder, on Railway) builds SixLauncher's two
-//! backends for Windows, ScarlettPort (AMD and other cards) and VIctory-NVIDIA (NVIDIA cards),
+//! When either changes, that service (SixLauncher/builder, on Railway) builds SixLauncher's two
+//! VIctory backends for Windows, VIctory-NVIDIA (NVIDIA cards) and VIctory-AMD (AMD cards),
 //! scans the binaries on VirusTotal and publishes them on its `runtimes` release.
-//! `runtimes.json` names each archive, the repository and commit it was built from, its size,
-//! its SHA-256 and the VirusTotal result for that build: `victory` and `scarlett` are the build
-//! of each family, and `builds` lists them all.
+//! `runtimes.json` names each archive, the repository and commit it was built from, the card it
+//! is for, its size, its SHA-256 and the VirusTotal result for that build: `victory` and `xcl`
+//! are the build of each family, and `builds` lists them all.
 //!
 //! The launcher downloads only from that release: an archive comes only from the
 //! folder the manifest came from, its SHA-256 must match, the binaries inside
@@ -36,7 +36,7 @@ use crate::config::BackendKind;
 use crate::{Error, Result, net, paths, runners};
 
 pub const MANIFEST_URL: &str = "https://github.com/SixLauncher/builder/releases/download/runtimes/runtimes-v2.json";
-/// The manifest launchers before ScarlettPort read (VIctory and XCL only): read when the builder
+/// The older manifest (VIctory and XCL only): read when the builder
 /// has not published runtimes-v2.json yet.
 pub const LEGACY_MANIFEST_URL: &str = "https://github.com/SixLauncher/builder/releases/download/runtimes/runtimes.json";
 
@@ -54,8 +54,6 @@ pub struct Manifest {
     pub victory: Option<Asset>,
     #[serde(default)]
     pub xcl: Option<Asset>,
-    #[serde(default)]
-    pub scarlett: Option<Asset>,
     /// The backend whose effort ranks higher on the tracker.
     #[serde(default)]
     pub recommended: Option<BackendKind>,

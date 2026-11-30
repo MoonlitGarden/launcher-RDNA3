@@ -8,8 +8,8 @@
 # * windows:  SixLauncher for Windows x64 (an installer, and a .zip with the window and the CLI);
 #             there VIctory and XCL run natively, without Proton or Wine
 #
-# The backends are not built here: SixLauncher/builder (on Railway) builds, every 3 hours,
-# ScarlettPort (AMD and other cards) and VIctory-NVIDIA (NVIDIA cards), scans them on VirusTotal
+# The backends are not built here: SixLauncher/builder (on Railway) builds, when they change,
+# VIctory-NVIDIA (NVIDIA cards) and VIctory-AMD (AMD cards), scans them on VirusTotal
 # and publishes them on its own `runtimes` release, where the launcher installs them from
 # (crates/core/src/update.rs).
 #
