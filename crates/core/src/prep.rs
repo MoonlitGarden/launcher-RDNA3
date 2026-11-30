@@ -102,7 +102,10 @@ const MADE_UNDER: &str = "vkd3d-cache-off";
 /// The installed build's commit (or its executable's size and time when it has none), and
 /// [`MADE_UNDER`]: what a preparation is good for.
 fn build_id(cfg: &Config) -> Option<String> {
-    build_of(cfg).map(|b| format!("{b} {MADE_UNDER}"))
+    // The player's own VICTORY_ switches too: the translator's are part of its cache's key
+    // (VICTORY_WAVE_FOLDED_SKIP and the like), so a change of them is a preparation to make again.
+    let switches: Vec<String> = cfg.env.iter().filter(|(k, _)| k.starts_with("VICTORY_")).map(|(k, v)| format!("{k}={v}")).collect();
+    build_of(cfg).map(|b| if switches.is_empty() { format!("{b} {MADE_UNDER}") } else { format!("{b} {MADE_UNDER} {}", switches.join(" ")) })
 }
 
 fn build_of(cfg: &Config) -> Option<String> {
@@ -138,6 +141,21 @@ pub fn stamp_path(cfg: &Config) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_of_the_players_victory_switches_is_prepared_again() {
+        let h = crate::testutil::TempHome::new();
+        let mut cfg = Config::default();
+        cfg.backend.exe = Some(crate::testutil::fake_pe(&h.path().join("rt/victory.exe"), 0x8664));
+        mark_prepared(&cfg).unwrap();
+        assert!(prepared(&cfg));
+        cfg.env.insert("VICTORY_WAVE_FOLDED_SKIP".into(), "ptfx_CS_lightAtlas".into());
+        assert!(!prepared(&cfg), "the translator's switch changed");
+        mark_prepared(&cfg).unwrap();
+        assert!(prepared(&cfg));
+        cfg.env.insert("DXVK_HUD".into(), "1".into());
+        assert!(prepared(&cfg), "other variables do not count");
+    }
 
     #[test]
     fn victory_preload_lines() {
