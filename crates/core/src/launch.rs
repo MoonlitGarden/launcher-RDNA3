@@ -29,6 +29,9 @@ pub struct Launch {
     /// Proton's install folder when the run goes straight into its prefix (`runinprefix`):
     /// the prefix's copies of vkd3d-proton are brought level with it first ([`refresh_vkd3d`]).
     pub proton: Option<PathBuf>,
+    /// VIctory-NVIDIA's `nvidia-sdk` folder and the cache to download into, when the F1 menu's
+    /// settings want DLSS: NVIDIA's files are put there first ([`crate::streamline`]).
+    pub streamline: Option<(PathBuf, PathBuf)>,
 }
 
 pub fn build(cfg: &Config) -> Result<Launch> {
@@ -51,6 +54,9 @@ pub fn build_with(cfg: &Config, gpus: &[gpu::Gpu], tools: &perf::Tools) -> Resul
     let scarlett = cfg.backend.kind == BackendKind::Scarlett;
     let console = scarlett || cfg.backend.kind == BackendKind::Victory;
     let mut launch = wrap_as(cfg, plan, gpus, console)?;
+    if cfg.backend.kind == BackendKind::Victory && launch.prefix.is_some() && !cfg!(test) && crate::streamline::wanted(cfg) {
+        launch.streamline = Some((crate::streamline::home(cfg), cfg.cache_dir()));
+    }
     launch.env.extend(perf::env_for(&cfg.performance));
     launch.env.extend(cfg.env.clone());
     // Memory: a light Proton log and, on 16 GB, ScarlettPort's caches cut down; never over a
@@ -96,7 +102,7 @@ fn wrap_as(cfg: &Config, plan: backends::Plan, gpus: &[gpu::Gpu], console: bool)
         }
         env.insert("WINEDLLOVERRIDES".into(), overrides);
     }
-    Ok(Launch { argv, env, cwd: cfg.data_dir(), cache: cfg.cache_dir(), prefix, guard: crate::memguard::plan(), proton })
+    Ok(Launch { argv, env, cwd: cfg.data_dir(), cache: cfg.cache_dir(), prefix, guard: crate::memguard::plan(), proton, streamline: None })
 }
 
 /// Whether Jogar first prepares the shaders: ScarlettPort with "Preparar ao jogar", nothing that
@@ -169,6 +175,12 @@ impl Launch {
             if let Some(proton) = &self.proton {
                 for line in refresh_vkd3d(proton, prefix) {
                     eprintln!("# {line}");
+                }
+            }
+            if let Some((home, cache)) = &self.streamline {
+                match crate::streamline::ensure(home, cache) {
+                    Ok(lines) => lines.iter().for_each(|l| eprintln!("# {l}")),
+                    Err(e) => eprintln!("# VIctory-NVIDIA: NVIDIA's DLSS files could not be fetched ({e}); this run goes without DLSS"),
                 }
             }
         }

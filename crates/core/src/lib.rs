@@ -33,6 +33,7 @@ pub mod report;
 pub mod runners;
 pub mod scarlett;
 pub mod selfupdate;
+pub mod streamline;
 pub mod update;
 pub mod victory_menu;
 
