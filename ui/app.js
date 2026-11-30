@@ -1591,13 +1591,6 @@ async function init() {
     for (const b of tabsOf()) b.addEventListener("click", () => selectSubtab(group, b.dataset.subtab));
     bar.addEventListener("keydown", (ev) => arrowNav(ev, tabsOf(), ev.target, (b) => selectSubtab(group, b.dataset.subtab, true)));
   }
-  // Janela do jogo's borderless mode is VIctory-NVIDIA's FULLSCREEN (NO BORDER) too: written to its
-  // F1 file as well, so the two never disagree.
-  $('[data-path="scarlett.window_mode"]').addEventListener("change", (ev) => {
-    if ($('[data-path="backend.kind"]').value !== "victory") return;
-    const value = ev.target.value === "borderless" ? "1" : "";
-    invoke("victory_menu_set", { config: readForm(), var: "VICTORY_FULLSCREEN", value }).catch((e) => console.warn("fullscreen:", e));
-  });
   // Console simulado is VIctory-NVIDIA's CONSOLE too: one setting, written to its F1 file as well.
   $('[data-path="backend.console"]').addEventListener("change", (ev) => {
     if ($('[data-path="backend.kind"]').value !== "victory") return;
