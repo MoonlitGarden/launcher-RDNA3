@@ -77,6 +77,13 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         {
             args.extend(["--set".into(), format!("VICTORY_PIPELINE_WORKERS={VICTORY_LOW_RAM_WORKERS}")]);
         }
+        // The first start's preload, the same: it warmed pipelines in 16 processes of up to a
+        // gigabyte each on 16 GB (2026-11-30).
+        if crate::memguard::ram_for_run().is_some_and(|r| r <= 33 * crate::memguard::GIB / 2)
+            && !cfg.env.contains_key("VICTORY_PRELOAD_JOBS")
+        {
+            args.extend(["--set".into(), format!("VICTORY_PRELOAD_JOBS={VICTORY_LOW_RAM_PRELOAD_JOBS}")]);
+        }
         let env = BTreeMap::from([
             ("VICTORY_GAME_DIR".into(), to_windows(&game)),
             ("VICTORY_DATA_DIR".into(), to_windows(&cfg.data_dir())),
@@ -107,6 +114,8 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
 /// (SixLauncher's fork, branch sixlauncher-window: ported from ScarlettPort's lifecycle.rs).
 /// Shader workers for VIctory-NVIDIA on a PC of 16 GB or less.
 pub const VICTORY_LOW_RAM_WORKERS: usize = 3;
+/// Preload processes (and translation threads) for VIctory-NVIDIA on a PC of 16 GB or less.
+pub const VICTORY_LOW_RAM_PRELOAD_JOBS: usize = 4;
 
 pub fn victory_window(cfg: &Config) -> Vec<(String, String)> {
     use crate::config::WindowMode;
