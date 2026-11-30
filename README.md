@@ -9,17 +9,16 @@ on Windows, where the ports run natively, and (experimentally) on Apple Silicon 
 
 It relies on two outside services:
 
-- **[PortWatch VI](https://portwatch-vi.xyz/)** tracks how far each GTA VI port has got. SixLauncher
-  shows that race in the **Status** tab, and
-  [builder](https://github.com/SixLauncher/builder) builds every port with
-  public code that PortWatch VI scores high enough.
+- **[builder](https://github.com/SixLauncher/builder)** builds SixLauncher's two backends for Windows:
+  ScarlettPort (AMD and other cards) and VIctory-NVIDIA (NVIDIA cards). SixLauncher picks the one for
+  your graphics card by itself.
 - **[VirusTotal](https://www.virustotal.com/)** scans every build before it is published. The result
   ships with the build as JSON, and SixLauncher checks that JSON before it installs anything.
 
 > [!IMPORTANT]
 > SixLauncher is a community project. It is not affiliated with or endorsed by Rockstar Games,
 > Take-Two Interactive or Microsoft, and it contains nothing from the game. The ports are work in
-> progress: by PortWatch VI's own reports, the game is **not playable yet** on PC.
+> progress: the game is **not playable yet** on PC.
 
 ![The Game tab, dark theme](docs/screenshots/depois-dark-jogo.png)
 
@@ -29,7 +28,6 @@ It relies on two outside services:
 - [Game check (SHA-256)](#game-check-sha-256)
 - [What it does not do](#what-it-does-not-do)
 - [How it works](#how-it-works)
-- [PortWatch VI: where "most advanced" comes from](#portwatch-vi-where-most-advanced-comes-from)
 - [VirusTotal: how builds are checked](#virustotal-how-builds-are-checked)
 - [Install](#install)
 - [First run, step by step](#first-run-step-by-step)
@@ -47,13 +45,11 @@ It relies on two outside services:
 
 | What | Where |
 |---|---|
-| Shows the race between the GTA VI ports: overall progress, the ranking, each project's milestones, highlights and blockers, as PortWatch VI reports them | **Status** tab, `sixlauncher status` |
-| Installs a port build compiled by SixLauncher Builder and scanned on VirusTotal; any published build is one click away | **Compatibility › Backend**, `sixlauncher update` |
+| Installs and updates, by itself, the backend for your graphics card (VIctory-NVIDIA on NVIDIA, ScarlettPort on the others), built by SixLauncher Builder and scanned on VirusTotal there | **Compatibility › Builds**, `sixlauncher update` |
 | Checks every download: size, SHA-256, that the binaries are the ones VirusTotal scanned and that none was flagged | when installing |
-| Checks the game's executable against the known SHA-256 | **Game**, `sixlauncher verify` |
+| Finds `gta6.exe` in the game folder and always checks it against the known SHA-256 | **Game**, `sixlauncher verify` |
 | Finds Steam's Proton (or GE-Proton), or uses the system's Wine with vkd3d-proton | **Compatibility** |
 | Downloads, lists, picks and removes GE-Proton versions without Steam, checking each download's size and SHA-512 | **Compatibility › Proton versions**, `sixlauncher proton` |
-| Keeps the last 3 builds each update replaced and rolls back to one with a click, even offline | **Compatibility › Previous builds**, `sixlauncher rollback` |
 | Prepares the Wine prefix and passes the port the variables it documents | **Compatibility › Prepare prefix**, when playing |
 | Picks the GPU that runs the game (PRIME offload on NVIDIA hybrid laptops, DRI_PRIME elsewhere) and applies a variable profile for NVIDIA, AMD or Intel | **Compatibility › GPU and overlay**, `sixlauncher gpus`, `setup --gpu --gpu-profile` |
 | Turns on MangoHud (FPS, frame time, GPU and CPU load, FPS limit) and GameMode, and says when they are not installed on the system (a Flatpak extension alone does not do, as the game runs outside the Flatpak) | **Compatibility › GPU and overlay**, `setup --mangohud --gamemode --fps-limit` |
@@ -61,7 +57,6 @@ It relies on two outside services:
 | Fixes the kernel settings the check warns about (`vm.max_map_count`, `vm.unprivileged_userfaultfd`) in one click: writes `/etc/sysctl.d/80-sixlauncher-*.conf` and applies it, asking for the password through pkexec (from the Flatpak, on the system through `flatpak-spawn --host`) | **Check › Fix**, `sixlauncher fix` |
 | Packs into a .zip the checks, the configuration, the system and the logs of the launcher, Proton, vkd3d-proton and the port (plus the prefix's crash dumps), to send to the developers | **Log › Export .zip**, `sixlauncher report` |
 | Runs the game and shows its output live, also written to a file | **Play**, **Log** tab, `sixlauncher run` |
-| Looks up the build in use on VirusTotal with your own key (optional) | **Compatibility**, `sixlauncher virustotal` |
 | Creates an applications-menu shortcut | **Create menu shortcut**, `sixlauncher desktop` |
 | Light and dark themes, keyboard shortcuts and 15 languages | top of the window |
 
@@ -72,12 +67,13 @@ The two port families ("backends"):
 | `victory` | [VIctory](https://github.com/Marvisak/VIctory) and its forks | a runtime made for Grand Theft Auto VI |
 | `xcl` | [XCL](https://github.com/xcl-dev/xcl) | a general layer for Xbox GDK titles, which also runs GTA VI |
 
-SixLauncher Builder builds the forks of both families that score high enough on PortWatch VI (see
-below), and you choose which one to install.
+SixLauncher Builder builds ScarlettPort and VIctory-NVIDIA. SixLauncher uses VIctory-NVIDIA on an
+NVIDIA card and ScarlettPort on every other, and installs and updates that build by itself: there is
+nothing to pick.
 
 ## Game check (SHA-256)
 
-With **Game › Verify the game's executable** on (the default), SixLauncher computes the SHA-256 of
+SixLauncher always computes the SHA-256 of
 the game's executable when the folder changes, and in the **Check** tab before playing, and compares
 it with the known one:
 
@@ -127,57 +123,6 @@ together:
 5. checks the machine and the configuration;
 6. runs the game and records its output.
 
-## PortWatch VI: where "most advanced" comes from
-
-[PortWatch VI](https://portwatch-vi.xyz/) ([source](https://github.com/4lwayz/portwatch-vi)) is an
-independent site that follows the GTA VI port projects. It keeps everything in one file,
-[`data/tracker.json`](https://github.com/4lwayz/portwatch-vi/blob/main/data/tracker.json), which
-SixLauncher uses in two ways.
-
-### 1. In the Status tab
-
-![The Status tab: overall progress and the race](docs/screenshots/progresso-dark-1040.png)
-
-The **Status** tab (`Ctrl+5`) reads `tracker.json` and shows:
-
-- **Overall progress:** the score of the project closest to playable, on the site's 0–100 % scale.
-  The milestones are a ladder up to **Playable** at 50 %: Groundwork, Exe running (10 %), First frame
-  (20 %), Main menu (30 %), In the world (40 %) and Playable (50 %). After that, story, rendering,
-  performance and stability fill the rest up to **Complete** (100 %).
-- Four figures: the furthest milestone, the top-3 average, how many projects boot GTA VI and how many
-  are tracked.
-- One bar with the leading projects marked on it, and a chart of the leader's score day by day.
-- **The race:** a card per project with its avatar, repository, backend, stage, score, milestone bar,
-  highlights and blockers, ordered by percentage, highest first, as on the site.
-
-Avatars are the site's own image for a private build, or the repository owner's GitHub avatar. The
-Rust core downloads them, not the page; it accepts only PNG, JPEG, GIF or WebP up to 512 KB (checked
-by their first bytes) and keeps each one for a week in `~/.cache/sixlauncher/avatars`.
-
-The last copy of `tracker.json` is kept in `~/.cache/sixlauncher/portwatch-tracker.json`. Offline, the
-tab shows that copy and says it is out of date. **Refresh** fetches it again. In a terminal:
-`sixlauncher status`.
-
-The stages are the site's estimates, and many are reported by the projects themselves. SixLauncher
-only **reads** this data.
-
-### 2. Choosing what gets built (SixLauncher Builder)
-
-[builder](https://github.com/SixLauncher/builder), a service on Railway that
-runs **every 3 hours**, reads the same `tracker.json` and:
-
-1. scores every project the way the site does (0–100);
-2. keeps those with public code that reach the minimum score;
-3. builds each one that is a **VIctory** tree (has `apps/victory/Cargo.toml`) or an **XCL** tree (has
-   `crates/xcl/Cargo.toml`), at the newest commit of its default branch, for Windows from Linux
-   (cargo-xwin, MSVC target);
-4. skips, with the reason, repositories that are gone (404 or DMCA), archived or of another kind, and
-   never rebuilds a commit already published.
-
-The result goes into `runtimes.json`: the best build of each family, the list of all builds (with
-their score) and every candidate with the reason it was taken or skipped. The window lists them under
-**Compatibility › Backend**, where any published build installs with one click.
-
 ## VirusTotal: how builds are checked
 
 ### In SixLauncher Builder, for every build
@@ -213,21 +158,10 @@ When you install a build from the **Backend** list, SixLauncher checks its JSON 
   the one that was scanned makes the install fail;
 - it accepts no file name that points outside the build's folder.
 
-### On your machine (optional)
+The launcher itself has no VirusTotal key and sends nothing to VirusTotal: it reads the builder's
+result that ships with each build and refuses a flagged one.
 
-You can also save your own key in **Compatibility › Save key** (or
-`sixlauncher virustotal --key KEY`). It is kept in `~/.config/sixlauncher/virustotal.key`, readable only
-by you, or it can come from the `SIXLAUNCHER_VT_KEY` variable. With a saved key:
-
-- SixLauncher looks every build up again before installing it;
-- **Check the current build on VirusTotal** (`sixlauncher virustotal`) looks up the build in use, even
-  one you compiled yourself. Executables are recognised by content, as in SixLauncher Builder;
-- only the hash leaves your machine. A whole file is uploaded only when you ask for **Send for
-  analysis** (`sixlauncher virustotal --upload xcl.exe`);
-- only the binaries in the backend's folder are looked up or uploaded, never the game folder.
-
-An antivirus scan does not prove a program is harmless. The ports are chosen by an independent site's
-ranking, and VirusTotal is one more layer of care, not a guarantee.
+An antivirus scan does not prove a program is harmless. VirusTotal is one more layer of care, not a guarantee.
 
 ## Install
 
@@ -305,13 +239,10 @@ nothing to install). On Windows the ports are what they already are, Windows pro
    download a [vkd3d-proton](https://github.com/HansKristian-Work/vkd3d-proton/releases) release.
 2. **Open SixLauncher** from the applications menu, or run `sixlauncher-app`.
 3. **Game tab:** click **Browse…** and pick the **unpacked** folder of your copy of GTA VI.
-   SixLauncher finds the executable and checks its SHA-256. Add arguments if needed and click **Save**.
-4. **Compatibility › Backend:** the list holds the builds SixLauncher Builder published, highest score
-   first (for example "Belobug · VIctory · 77.4%"). Pick one: it is downloaded, checked and becomes
-   the backend in use. Below it are its VirusTotal result, **Update** when the same project has a newer
-   commit, and the previous builds, to go back.
-   - If you built `victory.exe` or `xcl.exe` yourself, pick **Your own executable** and point the
-     backend executable at it.
+   SixLauncher finds `gta6.exe` in it and checks its SHA-256. Add arguments if needed and click **Save**.
+4. **Compatibility › Builds:** nothing to do. SixLauncher picks the backend for your graphics card
+   (VIctory-NVIDIA on NVIDIA, ScarlettPort on the others), downloads its build, checks it and keeps it
+   up to date; the tab shows which one runs and its VirusTotal result from the builder.
 5. **Still in Compatibility:** choose Proton (or Wine and the vkd3d-proton folder) and click **Prepare
    prefix**.
 6. **Check tab** (`Ctrl+D`): see what passes, what warns and what fails, each with its suggested fix.
@@ -326,28 +257,24 @@ nothing to install). On Windows the ports are what they already are, Windows pro
 
 | Tab | Shortcut | What it holds |
 |---|---|---|
-| **Game** | `Ctrl+1` | the game folder, the executable, the arguments and the SHA-256 check |
-| **Compatibility** | `Ctrl+2` | the **Backend** list (the published builds, with project, commit and VirusTotal badge), **Look for new builds**, **How the builds were chosen**; Proton or Wine; vkd3d-proton, DXC and Opus; GPU and overlay; the VirusTotal key |
+| **Game** | `Ctrl+1` | the game folder (with `gta6.exe` found in it), the arguments and the SHA-256 check |
+| **Compatibility** | `Ctrl+2` | the **Builds** view (the backend for your card, its build and the builder's VirusTotal result, kept up to date by itself); **Victory (F1)**, the in-game menu's settings; Proton or Wine; vkd3d-proton, DXC and Opus; GPU and overlay |
 | **Check** | `Ctrl+3` | the machine and configuration checks, **Fix** on the kernel warnings (it shows what it will write, the userfaultfd risk and the commands to do it by hand) and the exact command that will run |
 | **Log** | `Ctrl+4` | the game's live output, also written to `~/.local/state/sixlauncher/last-run.log`; **detailed logs** (`PROTON_LOG=1`, or `VKD3D_DEBUG`/`WINEDEBUG` with Wine) and the **.zip report** for the developers, with your home folder's path replaced by `~` |
-| **Status** | `Ctrl+5` | the overall progress and the race between the ports, from PortWatch VI; notifications |
 
 ### Notifications
 
 While the window is open, SixLauncher checks every hour (and half a minute after it opens) whether
 something changed, and tells you through the system's notifications, in the window's language:
 
-- **Overtakes in the race:** a project passed another among PortWatch VI's top 5 (tracked, live
-  projects only). If it took the lead, the notification says so.
-- **New VIctory and XCL builds:** SixLauncher Builder published a build you have not installed yet. A
+- **New backend builds:** SixLauncher Builder published a build you have not installed yet. A
   build VirusTotal flagged is never announced.
 - **New SixLauncher versions:** a new release of the launcher is out (once per version).
 
-Each kind can be turned off at the bottom of the **Status** tab, and **Send a test** shows whether the
+Each kind can be turned off in **Compatibility › Advanced**, and **Send a test** shows whether the
 system lets SixLauncher notify. The first time, it only notes how things stand, without notifying;
 what it saw last is kept in `~/.local/state/sixlauncher/notifications.json`. A kind that is off is
-still noted, so turning it back on brings no old news. Offline, the saved copy of PortWatch VI does
-not count as news.
+still noted, so turning it back on brings no old news.
 
 The theme follows the system's until you pick light or dark with the button at the top; the choice is
 saved.
@@ -357,7 +284,7 @@ the theme button; that choice is saved too. There are 15 languages, the most spo
 English, Chinese (Simplified), Hindi, Spanish, Arabic, French, Bengali, Portuguese (Brazil), Russian,
 Urdu, Indonesian, German, Japanese, Turkish and Korean. Arabic and Urdu turn the window right to left;
 bars, charts, paths and the log stay left to right. The checks' technical details and error messages
-come from the core in English, and the projects' texts come from PortWatch VI as they are.
+come from the core in English.
 
 To add or fix a translation, edit `ui/locales/<language>.js` (Portuguese, `pt-BR.js`, is the
 reference with every key) and run `node scripts/check-locales.js`, which checks every language's keys
@@ -389,13 +316,10 @@ sixlauncher run                            # play
 sixlauncher run -- -argument               # arguments for the game
 sixlauncher desktop                        # create the applications-menu entry
 
-sixlauncher status                         # the race between the ports, from PortWatch VI
 sixlauncher update                         # the published builds and the installed one of each backend
-sixlauncher update best                    # install the most advanced family's build and use it
+sixlauncher update best                    # install the recommended backend's build and use it
 sixlauncher update xcl|victory [--force]   # install a backend's best build (--force reinstalls)
 sixlauncher update victory --build Belobug # install another published build (project, repository or archive)
-sixlauncher rollback victory               # list the builds updates replaced
-sixlauncher rollback victory last          # go back to the previous one (or pass the commit)
 
 sixlauncher protons                        # every Proton found (Steam's and the launcher's)
 sixlauncher proton available               # GE-Proton releases on GitHub
@@ -403,9 +327,6 @@ sixlauncher proton install latest --use    # download the newest (SHA-512 checke
 sixlauncher proton use GE-Proton10-25      # pick an installed Proton
 sixlauncher proton remove GE-Proton10-20   # delete a Proton the launcher downloaded
 
-sixlauncher virustotal                     # look up the build in use on VirusTotal (needs your key)
-sixlauncher virustotal --key KEY           # save the key
-sixlauncher virustotal --upload xcl.exe    # upload one of the backend's binaries for analysis
 ```
 
 ## Configuration and where files go
@@ -420,7 +341,6 @@ its `cache` and its `state` subfolders.
 [game]
 dir = "/home/you/Games/gta6"
 args = []
-verify = true                 # check the executable's SHA-256 (false turns it off)
 
 [backend]
 kind = "victory"              # or "xcl"
@@ -435,7 +355,6 @@ path = "/home/you/.steam/root/compatibilitytools.d/GE-Proton10-1"
 [dirs]
 
 [notifications]               # system notifications; all on by default
-race = true                   # overtakes in PortWatch VI's race
 runtimes = true               # new VIctory and XCL builds
 app = true                    # new SixLauncher versions
 
@@ -446,7 +365,6 @@ VICTORY_LOG = "info"          # any extra variable for the run
 | What | Where |
 |---|---|
 | configuration | `~/.config/sixlauncher/config.toml` |
-| VirusTotal key (optional) | `~/.config/sixlauncher/virustotal.key` |
 | Proton / Wine prefix | `~/.local/share/sixlauncher/compatdata` / `prefix` |
 | builds installed by the launcher | `~/.local/share/sixlauncher/runtimes/<backend>` (with `SIXLAUNCHER_SOURCE.json`: project, commit and VirusTotal result) |
 | previous builds (the last 3 of each backend) | `~/.local/share/sixlauncher/runtimes/previous/<backend>/<commit>` |
@@ -454,16 +372,14 @@ VICTORY_LOG = "info"          # any extra variable for the run
 | the game's saves, settings and logs | `~/.local/share/sixlauncher/<backend>/data` (`VICTORY_DATA_DIR`, `XCL_DATA_ROOT`) |
 | shader cache and converted data | `~/.cache/sixlauncher/<backend>` (`VICTORY_CACHE_DIR`) |
 | SHA-256 results of the game check | `~/.cache/sixlauncher/hashes.json` |
-| last copy of PortWatch VI and the avatars | `~/.cache/sixlauncher/portwatch-tracker.json`, `~/.cache/sixlauncher/avatars` |
 | output of the last run | `~/.local/state/sixlauncher/last-run.log` |
 | what notifications saw last | `~/.local/state/sixlauncher/notifications.json` |
 
 Like VIctory, the launcher refuses data, cache or game folders inside VIctory's tree (`.victory-root`),
 so nothing derived from the game ends up in a repository.
 
-Variables for tests or mirrors: `SIXLAUNCHER_TRACKER_URL` (another `tracker.json`),
-`SIXLAUNCHER_RUNTIMES_URL` (another `runtimes.json`), `SIXLAUNCHER_GE_PROTON_API` (another list of
-GE-Proton releases) and `SIXLAUNCHER_VT_API` (another VirusTotal API).
+Variables for tests or mirrors: `SIXLAUNCHER_RUNTIMES_URL` (another `runtimes.json`), `SIXLAUNCHER_GE_PROTON_API` (another list of
+GE-Proton releases).
 
 ## Requirements
 
@@ -477,7 +393,7 @@ GE-Proton releases) and `SIXLAUNCHER_VT_API` (another VirusTotal API).
   **or** Wine 9+ with an unpacked [vkd3d-proton](https://github.com/HansKristian-Work/vkd3d-proton/releases)
   release.
 - Your own copy of GTA VI, unpacked.
-- The port. The simplest is to pick a build in the **Backend** list. To build it yourself (on
+- The port: SixLauncher installs it by itself. To build it yourself (on
   Windows):
   - `victory.exe`: `cargo build --release -p victory` in VIctory (its pinned toolchain is
     `x86_64-pc-windows-msvc`);
@@ -524,8 +440,8 @@ macOS `.dmg` and `sixlauncher-macos-arm64.tar.gz`, the Windows `SixLauncher_<ver
 
 **VIctory and XCL builds.** The launcher downloads them from SixLauncher Builder's `runtimes` release
 (`SIXLAUNCHER_RUNTIMES_URL` changes the address). Its `runtimes.json` holds, for each build, the file,
-size, SHA-256, repository, commit, PortWatch VI score and VirusTotal result; `victory` and `xcl` are
-the best of each family and `builds` lists them all. The archives are uploaded first and
+size, SHA-256, repository, commit and VirusTotal result; `victory` and `scarlett` are
+the build of each family and `builds` lists them all. The archives are uploaded first and
 `runtimes.json` last, so the launcher never sees a manifest naming a file that does not exist yet.
 Each archive holds the executable at its root (XCL's with DXC and `opus.dll` next to it, which
 `xcl.exe` finds by itself), the licenses and a file with the commit.
@@ -570,10 +486,9 @@ flatpak-builder --user --install --force-clean build-dir packaging/flatpak/io.gi
 ## Project status
 
 - The core has over 100 tests (`cargo test --workspace`). They use a simulated Proton, a simulated
-  Wine prefix, PE headers the tests generate themselves, and local servers standing in for PortWatch
-  VI, the release and VirusTotal.
+  Wine prefix, PE headers the tests generate themselves, and local servers standing in for the release.
 - The window was opened in a virtual X server, where checking, showing the command, playing (with a
-  simulated Proton), the live log, the Status tab and installing a build all worked.
+  simulated Proton), the live log and installing a build all worked.
 - **It has not been tested yet with a real Wine/Proton, GPU and game.** By the ports' own reports,
   GTA VI is **not playable yet** even on Windows: the world renders partly and slowly, and the GPU
   can hang. Running under Wine adds vkd3d-proton's differences on top.
@@ -583,7 +498,7 @@ flatpak-builder --user --install --force-clean build-dir packaging/flatpak/io.gi
 
 | Folder | What |
 |---|---|
-| `crates/core` | `sixlauncher-core`: configuration, game folder, Proton/Wine, backends, checks, running, the SHA-256 check (`integrity.rs`), PortWatch VI (`status.rs`, `avatars.rs`), SixLauncher Builder's builds and previous builds (`update.rs`), Proton versions (`protons.rs`), VirusTotal (`virustotal.rs`), what becomes a notification (`notify.rs`), running on the system from the Flatpak (`host.rs`) |
+| `crates/core` | `sixlauncher-core`: configuration, game folder, Proton/Wine, backends, checks, running, the SHA-256 check (`integrity.rs`), SixLauncher Builder's builds and previous builds (`update.rs`), Proton versions (`protons.rs`), VirusTotal (`virustotal.rs`), what becomes a notification (`notify.rs`), running on the system from the Flatpak (`host.rs`) |
 | `crates/cli` | `sixlauncher`: the command line |
 | `app` | `sixlauncher-app`: the Tauri 2 window |
 | `ui` | the window's interface (HTML, CSS and JS with no build step; all logic stays in Rust) |

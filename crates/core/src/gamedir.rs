@@ -171,23 +171,27 @@ fn same_name_in(folder: &Path, name: &str) -> Option<PathBuf> {
     fs::read_dir(folder).ok()?.flatten().map(|e| e.path()).find(|p| p.is_file() && p.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name)))
 }
 
-pub fn resolve_exe(info: &GameInfo, override_exe: Option<&str>) -> Result<PathBuf> {
-    if let Some(o) = override_exe.filter(|o| !o.is_empty()) {
-        let p = crate::paths::expand(&info.folder.join(o));
-        // A file picked outside the game folder that the folder also holds: the folder's copy.
-        // In the Flatpak a file chosen in the dialog arrives through the document portal as
-        // /run/user/<uid>/doc/<id>/<name>, alone in its folder; the backends read the title's
-        // DLLs and MicrosoftGame.config beside the executable, so that copy cannot run.
-        if !p.starts_with(&info.folder)
-            && let Some(own) = p.file_name().and_then(|n| same_name_in(&info.folder, &n.to_string_lossy()))
-        {
-            return Ok(own);
-        }
-        return if p.is_file() {
-            Ok(p)
-        } else {
-            Err(Error::Game(format!("the configured executable {} does not exist", p.display())))
-        };
+/// The title's executable the launcher looks for first, in the game folder or a folder in it.
+pub const GAME_EXE: &str = "gta6.exe";
+
+/// `name` (any case) in `folder` or in its folders up to `depth` levels down, nearest first.
+fn find_named(folder: &Path, name: &str, depth: usize) -> Option<PathBuf> {
+    if let Some(p) = same_name_in(folder, name) {
+        return Some(p);
+    }
+    if depth == 0 {
+        return None;
+    }
+    let mut dirs: Vec<PathBuf> = fs::read_dir(folder).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    dirs.sort();
+    dirs.iter().find_map(|d| find_named(d, name, depth - 1))
+}
+
+/// The executable to run: [`GAME_EXE`] where the folder has it (the player does not pick one),
+/// else what MicrosoftGame.config names, else the folder's one executable.
+pub fn resolve_exe(info: &GameInfo) -> Result<PathBuf> {
+    if let Some(p) = find_named(&info.folder, GAME_EXE, 3) {
+        return Ok(p);
     }
     for name in &info.executables {
         let p = info.folder.join(name.replace('\\', "/"));
@@ -206,7 +210,7 @@ pub fn resolve_exe(info: &GameInfo, override_exe: Option<&str>) -> Result<PathBu
         return Ok(info.folder.join(&info.executables[0]));
     }
     Err(Error::Game(format!(
-        "cannot tell which executable to run in {}; set the game's executable in the configuration",
+        "no {GAME_EXE} and no single executable in {}",
         info.folder.display()
     )))
 }
@@ -293,20 +297,14 @@ mod tests {
     }
 
     #[test]
-    fn an_executable_picked_through_the_portal_runs_from_the_game_folder() {
+    fn the_game_executable_is_found_without_being_picked() {
         let t = tempfile::tempdir().unwrap();
-        let game = t.path().join("GTA6.Xbox");
-        fs::create_dir_all(&game).unwrap();
-        fs::write(game.join("gta6.exe"), "MZ").unwrap();
-        let portal = t.path().join("doc/jUlq7ixdg/GTA6.EXE");
-        fs::create_dir_all(portal.parent().unwrap()).unwrap();
-        fs::write(&portal, "MZ").unwrap();
-        let info = GameInfo { folder: game.clone(), config: None, identity: None, version: None, display_name: None, executables: vec![] };
-        assert_eq!(resolve_exe(&info, Some(&portal.to_string_lossy())).unwrap(), game.join("gta6.exe"));
-        let elsewhere = t.path().join("other/tool.exe");
-        fs::create_dir_all(elsewhere.parent().unwrap()).unwrap();
-        fs::write(&elsewhere, "MZ").unwrap();
-        assert_eq!(resolve_exe(&info, Some(&elsewhere.to_string_lossy())).unwrap(), elsewhere, "a file the folder lacks is used as picked");
+        let game = t.path().join("GTA6");
+        fs::create_dir_all(game.join("bin/x64")).unwrap();
+        fs::write(game.join("bin/x64/GTA6.EXE"), "MZ").unwrap();
+        fs::write(game.join("other.exe"), "MZ").unwrap();
+        let info = GameInfo { folder: game.clone(), config: None, identity: None, version: None, display_name: None, executables: vec!["other.exe".into()] };
+        assert_eq!(resolve_exe(&info).unwrap(), game.join("bin/x64/GTA6.EXE"), "gta6.exe first, in any case and a folder down");
     }
 
     #[test]
@@ -348,7 +346,7 @@ mod tests {
         assert_eq!(info.identity.as_deref(), Some("Example.TestTitle"));
         assert_eq!(info.version.as_deref(), Some("1.2.3.0"));
         assert_eq!(info.title(), "Test Title");
-        assert_eq!(resolve_exe(&info, None).unwrap(), game.join("bin/title.exe"));
+        assert_eq!(resolve_exe(&info).unwrap(), game.join("bin/title.exe"));
     }
 
     #[test]
@@ -356,7 +354,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let game = testutil::fake_game(t.path());
         fs::rename(game.join(CONFIG_NAME), game.join("microsoftgame.CONFIG")).unwrap();
-        assert_eq!(resolve_exe(&inspect(&game).unwrap(), None).unwrap(), game.join("bin/title.exe"));
+        assert_eq!(resolve_exe(&inspect(&game).unwrap()).unwrap(), game.join("bin/title.exe"));
     }
 
     #[test]
@@ -381,22 +379,14 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let game = testutil::fake_game(t.path());
         fs::remove_file(game.join("bin/title.exe")).unwrap();
-        let err = resolve_exe(&inspect(&game).unwrap(), None).unwrap_err().to_string();
+        let err = resolve_exe(&inspect(&game).unwrap()).unwrap_err().to_string();
         assert!(err.contains("none of the executables"), "{err}");
-    }
-
-    #[test]
-    fn override_executable() {
-        let t = tempfile::tempdir().unwrap();
-        let game = testutil::fake_game(t.path());
-        testutil::fake_pe(&game.join("other.exe"), 0x8664);
-        assert_eq!(resolve_exe(&inspect(&game).unwrap(), Some("other.exe")).unwrap(), game.join("other.exe"));
     }
 
     #[test]
     fn folder_without_config_uses_its_only_exe() {
         let t = tempfile::tempdir().unwrap();
         testutil::fake_pe(&t.path().join("game.exe"), 0x8664);
-        assert_eq!(resolve_exe(&inspect(t.path()).unwrap(), None).unwrap(), t.path().join("game.exe"));
+        assert_eq!(resolve_exe(&inspect(t.path()).unwrap()).unwrap(), t.path().join("game.exe"));
     }
 }

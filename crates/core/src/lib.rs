@@ -14,7 +14,6 @@
 //! It only runs an unpacked folder of a game the user owns. Packaged titles
 //! (XVC / MSIXVC) are refused; nothing is unpacked, decrypted or patched.
 
-pub mod avatars;
 pub mod backends;
 pub mod config;
 pub mod doctor;
@@ -34,9 +33,8 @@ pub mod report;
 pub mod runners;
 pub mod scarlett;
 pub mod selfupdate;
-pub mod status;
 pub mod update;
-pub mod virustotal;
+pub mod victory_menu;
 
 /// Everything that can stop a launch, as a message for the user.
 #[derive(Debug, thiserror::Error)]

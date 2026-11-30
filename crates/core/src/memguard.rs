@@ -354,6 +354,12 @@ impl Strain {
         if self.system_stall >= SYSTEM_STALL_LIMIT {
             return Some(format!("the whole computer spent {:.0}% of the last 10 seconds waiting for memory", self.system_stall));
         }
+        // Under a sixteenth of RAM left whatever the swap holds: on zram the system's swap
+        // stays mostly free while the game's own share of it is full, and a 16 GB PC sat at
+        // 0.94 GB available with NVIDIA's pinned 3.9 GB and nothing ended the game (2026-11-29).
+        if self.ram > 0 && self.available < self.ram / 16 {
+            return Some(format!("the computer had only {} of memory left", gib(self.available)));
+        }
         let low_memory = self.ram > 0 && self.available < self.ram / 12;
         let low_swap = self.swap_free < self.swap_total / 3;
         (low_memory && low_swap).then(|| {
@@ -504,7 +510,8 @@ mod tests {
         assert!(at(GIB / 2, GIB).too_much().unwrap().contains("left"));
         // oomd acts at 90% of swap used; the game goes at two thirds.
         assert!(at(GIB, 5 * GIB).too_much().is_some(), "two thirds of swap used, little memory");
-        assert!(at(GIB / 2, 8 * GIB).too_much().is_none(), "swap still there");
+        assert!(at(GIB / 2, 8 * GIB).too_much().is_some(), "under a sixteenth of RAM, swap or not");
+        assert!(at(GIB + GIB / 8, 8 * GIB).too_much().is_none(), "swap still there");
         assert!(at(2 * GIB, GIB).too_much().is_none(), "memory still there");
         assert!(parse_strain("", "").too_much().is_none(), "nothing read, nothing done");
     }

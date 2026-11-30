@@ -387,6 +387,9 @@ impl Runner {
             }
             Runner::Native => {}
         }
+        if !matches!(self, Runner::Native) {
+            env.extend(nvidia_vkd3d(nvidia_host(), base));
+        }
         env
     }
 
@@ -563,5 +566,49 @@ mod tests {
         let r = Runner::Wine(WineRunner { wine: "/nonexistent/wine".into(), prefix, vkd3d_dir: None });
         let err = r.setup(&mut |_| {}).unwrap_err().to_string();
         assert!(err.contains("vkd3d"), "{err}");
+    }
+}
+
+/// Whether this machine's card is NVIDIA's (its Linux driver is loaded); never in tests.
+fn nvidia_host() -> bool {
+    !cfg!(test) && Path::new("/proc/driver/nvidia/version").exists()
+}
+
+/// vkd3d-proton switches for an NVIDIA card, from VIctory-NVIDIA's Linux notes
+/// (`docs/linux-proton.md`, RTX 4090 under Proton Experimental, 2026-11-28), each left to the
+/// user's own value:
+/// - `VKD3D_DISABLE_EXTENSIONS=VK_NV_raw_access_chains`: with that extension NVIDIA and
+///   vkd3d-proton wrap a 32-bit buffer offset and read 4 GiB past a buffer; runs ended in
+///   Xid 13 (MMU fault) or Xid 109 (CTX SWITCH TIMEOUT) within 2 to 14 minutes, none after
+///   (Marvisak/VIctory#542). Xid 109 ended a run here too (RTX 3050, 2026-11-29).
+/// - `VKD3D_CONFIG=no_descriptor_heap`: vkd3d-proton master uses `VK_EXT_descriptor_heap` by
+///   default since 2026-10-22, and NVIDIA faulted in it (Xid 31, `GPCCLIENT_GCC`) in nearly
+///   every run through one cutscene; none of 4 without (vkd3d-proton#3197).
+fn nvidia_vkd3d(nvidia: bool, base: &BTreeMap<String, String>) -> Vec<(String, String)> {
+    if !nvidia {
+        return Vec::new();
+    }
+    [("VKD3D_DISABLE_EXTENSIONS", "VK_NV_raw_access_chains"), ("VKD3D_CONFIG", "no_descriptor_heap")]
+        .into_iter()
+        .filter(|(k, _)| !base.contains_key(*k))
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect()
+}
+
+#[cfg(test)]
+mod nvidia_tests {
+    use super::*;
+
+    #[test]
+    fn nvidia_cards_get_the_vkd3d_workarounds_unless_the_user_sets_them() {
+        let none = BTreeMap::new();
+        assert!(nvidia_vkd3d(false, &none).is_empty(), "other cards: nothing");
+        let all = nvidia_vkd3d(true, &none);
+        assert_eq!(all.len(), 2);
+        let mut mine = BTreeMap::new();
+        mine.insert("VKD3D_CONFIG".to_owned(), "breadcrumbs".to_owned());
+        let kept = nvidia_vkd3d(true, &mine);
+        assert!(kept.iter().all(|(k, _)| k != "VKD3D_CONFIG"), "the user's value stays");
+        assert_eq!(kept.len(), 1);
     }
 }

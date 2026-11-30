@@ -36,10 +36,9 @@
       </span>
       <nav class="tabs nav-links" role="tablist" data-i18n-attr="aria-label:nav.sections" aria-label="Seções">
         <button role="tab" id="tabbtn-game" aria-controls="tab-game" data-tab="game" aria-selected="true" data-i18n="tab.game">Jogo</button>
-        <button role="tab" id="tabbtn-compat" aria-controls="tab-compat" tabindex="-1" data-tab="compat" data-i18n="tab.compat">Compatibilidade</button>
+        <button role="tab" id="tabbtn-compat" aria-controls="tab-compat" tabindex="-1" data-tab="compat" data-i18n="tab.settings">Configurações</button>
         <button role="tab" id="tabbtn-doctor" aria-controls="tab-doctor" tabindex="-1" data-tab="doctor" data-i18n="tab.doctor">Verificação</button>
         <button role="tab" id="tabbtn-log" aria-controls="tab-log" tabindex="-1" data-tab="log" data-i18n="tab.log">Log</button>
-        <button role="tab" id="tabbtn-status" aria-controls="tab-status" tabindex="-1" data-tab="status" data-i18n="tab.status">Status</button>
       </nav>
       <div class="nav-tools">
       <select id="lang" class="lang-select" data-i18n-attr="aria-label:lang.label;title:lang.label" aria-label="Idioma" title="Idioma"></select>
@@ -66,7 +65,6 @@
         <button id="play" class="primary big"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8c0 .8.9 1.3 1.6.8l10-6.4c.6-.4.6-1.2 0-1.6l-10-6.4C8.9 4.3 8 4.8 8 5.6Z"/></svg><span data-i18n="play">Jogar</span></button>
         <button id="stop" class="danger big" hidden data-i18n="stop">Parar</button>
         <p class="hero-blocker" id="play-blocker" role="status" hidden></p>
-        <p class="hero-note" data-i18n="hero.notPlayable">Ainda não é jogável no PC (segundo o PortWatch VI)</p>
       </div>
     </section>
   </div>
@@ -111,22 +109,14 @@
               <div class="row"><input data-path="game.dir" placeholder="/home/voce/Jogos/titulo" data-i18n-attr="placeholder:game.dirPh"><button class="primary" data-browse="dir" data-target="game.dir" data-i18n="browse">Escolher…</button></div>
             </label>
             <small class="status step-info" id="game-dir-info"></small>
+            <!-- gta6.exe, found in the folder by itself and always checked against its known SHA-256. -->
+            <small class="status step-info" id="game-verify"></small>
             <!-- Looking for game folders (MicrosoftGame.config) in the home folder and on mounted disks. -->
             <div class="actions find-games">
               <button id="find-games" class="ghost" data-i18n="find.button">Procurar no computador</button>
               <span class="status" id="find-info" role="status"></span>
             </div>
             <ul class="found-games" id="found-games" hidden></ul>
-          </div>
-        </li>
-        <li class="step" id="step-exe">
-          <span class="step-num" aria-hidden="true">2</span>
-          <div class="step-body">
-            <label class="field">
-              <span><span data-i18n="game.exe">Executável</span> <em data-i18n="game.exeHint">(opcional; padrão: o do MicrosoftGame.config)</em></span>
-              <div class="row"><select data-path="game.exe" id="game-exe"></select></div>
-            </label>
-            <small class="status step-info" id="game-exe-info"></small>
           </div>
         </li>
       </ol>
@@ -156,12 +146,6 @@
           </label>
         </div>
       </section>
-      <div class="toggles">
-        <label class="toggle">
-          <input type="checkbox" data-path="game.verify" data-kind="bool">
-          <span class="toggle-text"><b data-i18n="game.verify">Conferir o executável do jogo (SHA-256)</b> <span data-i18n="game.verifyHint">compara o SHA-256 com o do executável conhecido quando a pasta muda e antes de jogar</span><small class="status" id="game-verify"></small></span>
-        </label>
-      </div>
       <details class="more">
         <summary data-i18n="game.more">Mais opções</summary>
       <label class="field">
@@ -182,103 +166,18 @@
 
     <!-- One card per part of the run: the backend, how it runs, the GPU and overlay; the
          buttons that act on all of them in a bar of their own. -->
-    <section id="tab-compat" class="panel bare stack" role="tabpanel" aria-labelledby="tabbtn-compat" hidden>
-     <section class="card" aria-labelledby="compat-title">
-      <p class="kicker" data-i18n="compat.kicker">Backend</p>
-      <h2 id="compat-title" data-i18n="compat.title">Camada de compatibilidade</h2>
-      <!-- Sub-tabs of this card: the build to run, its VirusTotal check, and the advanced options. -->
-      <div class="subtabs" role="tablist" aria-labelledby="compat-title">
-        <button type="button" role="tab" id="subtab-builds" data-subtab="builds" aria-controls="compat-builds" aria-selected="true" data-i18n="compat.tabBuilds">Builds</button>
-        <button type="button" role="tab" id="subtab-vt" data-subtab="vt" aria-controls="compat-vt" aria-selected="false" tabindex="-1" data-i18n="compat.tabVt">VirusTotal</button>
-        <button type="button" role="tab" id="subtab-advanced" data-subtab="advanced" aria-controls="compat-advanced" aria-selected="false" tabindex="-1" data-i18n="compat.tabAdvanced">Avançado</button>
+    <!-- Configurações: Gráficos (the backend's own picture settings: VIctory-NVIDIA's F1 menu, or
+         ScarlettPort's preset) and Compatibilidade (backend, Wine / Proton, GPU, console, overlay). -->
+    <section id="tab-compat" class="panel" role="tabpanel" aria-labelledby="tabbtn-compat" hidden>
+      <h2 id="compat-title" data-i18n="settings.title">Configurações</h2>
+      <div class="subtabs" role="tablist" data-group="settings" aria-label="Configurações">
+        <button type="button" role="tab" id="subtab-settings-graphics" data-subtab="graphics" aria-controls="settings-graphics" aria-selected="true" data-i18n="settings.graphics">Gráficos</button>
+        <button type="button" role="tab" id="subtab-settings-compat" data-subtab="compat" aria-controls="settings-compat" aria-selected="false" tabindex="-1" data-i18n="settings.compat">Compatibilidade</button>
       </div>
-
-      <div class="subpanel" id="compat-builds" role="tabpanel" aria-labelledby="subtab-builds">
-        <div class="actions">
-          <button id="runtimes-check" data-i18n="runtimes.check">Procurar builds novas</button>
-          <span class="status" id="runtimes-info" role="status" data-i18n="runtimes.intro">A build do ScarlettPort (o padrão) e as do VIctory e do XCL de cada projeto com nota 59% ou mais no PortWatch VI, verificadas pelo builder no VirusTotal (uma camada de segurança, não uma garantia).</span>
-        </div>
-        <div class="field">
-          <span id="backend-build-label"><span data-i18n="compat.backend">Backend</span> <em data-i18n="compat.backendHint">(o port que roda o jogo de console no PC)</em></span>
-          <!-- The builds SixLauncher Builder published (runtimes.json), one card each, filled by showBuilds(). -->
-          <div id="backend-build" class="build-grid" role="radiogroup" aria-labelledby="backend-build-label"></div>
-          <select data-path="backend.kind" hidden>
-            <option value="victory">VIctory</option>
-            <option value="xcl">XCL</option>
-            <option value="scarlett">ScarlettPort</option>
-          </select>
-        </div>
-        <div id="build-detail" class="build-detail" hidden></div>
-        <details id="runtimes-why" hidden>
-          <summary data-i18n="runtimes.why">Como as builds foram escolhidas</summary>
-          <ul id="runtimes-candidates"></ul>
-        </details>
-        <label class="field">
-          <span><span data-i18n="compat.exe">Executável do backend</span> <em data-i18n="compat.exeHint">(build Windows: victory.exe, xcl.exe ou scarlett.exe)</em></span>
-          <div class="row"><input data-path="backend.exe" placeholder="/home/voce/builds/victory.exe" data-i18n-attr="placeholder:compat.exePh"><button data-browse="file" data-target="backend.exe" data-i18n="browse">Escolher…</button></div>
-        </label>
-      </div>
-
-      <div class="subpanel" id="compat-vt" role="tabpanel" aria-labelledby="subtab-vt" hidden>
-        <div class="actions vt">
-          <input id="vt-key" type="password" autocomplete="off" placeholder="Chave da API do VirusTotal" data-i18n-attr="placeholder:vt.keyPh">
-          <button id="vt-save" class="ghost" data-i18n="vt.save">Salvar chave</button>
-          <button id="vt-check" data-i18n="vt.check">Consultar a build atual no VirusTotal</button>
-        </div>
-        <span class="status" id="vt-info" role="status"></span>
-        <table id="vt"><tbody></tbody></table>
-      </div>
-
-      <div class="subpanel" id="compat-advanced" role="tabpanel" aria-labelledby="subtab-advanced" hidden>
-        <div class="grid">
-          <label class="field" data-backends="victory scarlett">
-            <span><span data-i18n="compat.console">Console simulado</span></span>
-            <select data-path="backend.console">
-              <option value="series-x">Xbox Series X</option>
-              <option value="series-s">Xbox Series S</option>
-            </select>
-          </label>
-          <label class="field only-victory">
-            <span><span data-i18n="compat.unimpl">Funções não implementadas</span></span>
-            <select data-path="backend.unimplemented">
-              <option value="trap" data-i18n="compat.unimplTrap">trap: para e mostra qual foi (recomendado)</option>
-              <option value="zero" data-i18n="compat.unimplZero">zero: devolve 0 e segue</option>
-            </select>
-          </label>
-        </div>
-        <!-- ScarlettPort's play presets, as its own launcher had them (scarlett.rs). -->
-        <div data-backends="scarlett">
-          <label class="field">
-            <span data-i18n="scarlett.preset">Preset do ScarlettPort</span>
-            <select data-path="scarlett.preset">
-              <option value="stable" data-i18n="scarlett.stable">Estável (recomendado)</option>
-              <option value="look" data-i18n="scarlett.look">Visual</option>
-              <option value="experimental" data-i18n="scarlett.experimental">Experimental</option>
-              <option value="custom" data-i18n="scarlett.custom">Personalizado</option>
-            </select>
-          </label>
-          <p class="status hint" id="scarlett-preset-hint"></p>
-          <div class="toggles" data-scarlett-presets="custom">
-            <label class="toggle">
-              <input type="checkbox" data-path="scarlett.raytracing" data-kind="bool">
-              <span class="toggle-text"><b data-i18n="scarlett.raytracing">Ray tracing</b> <span data-i18n="scarlett.raytracingHint">a luz com ray tracing do próprio jogo; pesa na GPU</span></span>
-            </label>
-            <label class="toggle">
-              <input type="checkbox" data-path="scarlett.fallback_light" data-kind="bool">
-              <span class="toggle-text"><b data-i18n="scarlett.fallbackLight">Luz substituta</b> <span data-i18n="scarlett.fallbackLightHint">ilumina onde a luz do jogo ainda não aparece; precisa de uma build que a tenha</span></span>
-            </label>
-          </div>
-          <div class="toggles">
-            <label class="toggle">
-              <input type="checkbox" data-path="scarlett.backup_saves" data-kind="bool">
-              <span class="toggle-text"><b data-i18n="saves.backup">Backup dos saves</b> <span data-i18n="saves.backupHint">antes de cada partida, copia os saves para save-backups, ao lado da pasta de dados; ficam os 10 mais recentes</span></span>
-            </label>
-          </div>
-          <label class="field">
-            <span><span data-i18n="scarlett.playerName">Nome do jogador</span> <em data-i18n="scarlett.playerNameHint">(até 15 caracteres; vazio: o padrão do runtime)</em></span>
-            <input data-path="scarlett.player_name" maxlength="15" autocomplete="off">
-          </label>
-          <!-- The game's window: how it opens, its largest size, and whether it stays on top. -->
+      <div class="subpanel" id="settings-graphics" data-group="settings" role="tabpanel" aria-labelledby="subtab-settings-graphics">
+        <!-- The game's window, for both backends: how it opens, its largest size, and whether it stays
+             on top (ScarlettPort's SCARLETT_WINDOW_*, VIctory-NVIDIA's VICTORY_WINDOW_*, backends.rs). -->
+        <section class="win-settings" data-backends="victory scarlett">
           <div class="grid">
             <label class="field">
               <span><span data-i18n="win.mode">Janela do jogo</span> <em data-i18n="win.modeHint">(F11 alterna a tela cheia sem bordas durante o jogo)</em></span>
@@ -303,6 +202,34 @@
             <label class="toggle">
               <input type="checkbox" data-path="scarlett.always_on_top" data-kind="bool">
               <span class="toggle-text"><b data-i18n="win.onTop">Sempre por cima</b> <span data-i18n="win.onTopHint">a janela do jogo fica acima de todos os outros programas, se o jogo pedir; desligado, outros programas podem ficar na frente dela</span></span>
+            </label>
+          </div>
+        </section>
+
+        <div data-backends="victory">
+        <div id="victory-menu"></div>
+        <p class="status" id="victory-menu-status" role="status"></p>
+        </div>
+        <!-- ScarlettPort's play presets, as its own launcher had them (scarlett.rs). -->
+        <div data-backends="scarlett">
+          <label class="field">
+            <span data-i18n="scarlett.preset">Preset do ScarlettPort</span>
+            <select data-path="scarlett.preset">
+              <option value="stable" data-i18n="scarlett.stable">Estável (recomendado)</option>
+              <option value="look" data-i18n="scarlett.look">Visual</option>
+              <option value="experimental" data-i18n="scarlett.experimental">Experimental</option>
+              <option value="custom" data-i18n="scarlett.custom">Personalizado</option>
+            </select>
+          </label>
+          <p class="status hint" id="scarlett-preset-hint"></p>
+          <div class="toggles" data-scarlett-presets="custom">
+            <label class="toggle">
+              <input type="checkbox" data-path="scarlett.raytracing" data-kind="bool">
+              <span class="toggle-text"><b data-i18n="scarlett.raytracing">Ray tracing</b> <span data-i18n="scarlett.raytracingHint">a luz com ray tracing do próprio jogo; pesa na GPU</span></span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" data-path="scarlett.fallback_light" data-kind="bool">
+              <span class="toggle-text"><b data-i18n="scarlett.fallbackLight">Luz substituta</b> <span data-i18n="scarlett.fallbackLightHint">ilumina onde a luz do jogo ainda não aparece; precisa de uma build que a tenha</span></span>
             </label>
           </div>
           <!-- The runtime's features (ScarlettPort's Settings > Features), for every preset. -->
@@ -391,114 +318,158 @@
             </div>
           </details>
         </div>
-        <label class="field only-xcl">
-          <span><span data-i18n="compat.dxc">DXC</span> <em data-i18n="compat.dxcHint">(bin/x64 de um release do DirectXShaderCompiler)</em></span>
-          <div class="row"><input data-path="backend.dxc_dir"><button data-browse="dir" data-target="backend.dxc_dir" data-i18n="browse">Escolher…</button></div>
-        </label>
-        <label class="field only-xcl">
-          <span><span data-i18n="compat.opus">Pasta com opus.dll</span> <em data-i18n="compat.opusHint">(sem ele o áudio Opus fica mudo no Wine)</em></span>
-          <div class="row"><input data-path="backend.opus_dir"><button data-browse="dir" data-target="backend.opus_dir" data-i18n="browse">Escolher…</button></div>
-        </label>
       </div>
-
-     </section>
-
-     <section class="card" aria-labelledby="runner-title">
-      <p class="kicker" data-i18n="run.kicker">Execução</p>
-      <h2 id="runner-title">Wine / Proton</h2>
-      <div class="grid">
-        <label class="field">
-          <span><span data-i18n="run.with">Executar com</span></span>
-          <select data-path="runner.kind">
-            <option value="proton" data-i18n="run.proton">Proton (recomendado: já traz o vkd3d-proton)</option>
-            <option value="wine" data-i18n="run.wine">Wine do sistema + vkd3d-proton</option>
-            <option value="native" data-i18n="run.native">Nativo (Windows: sem Wine nem Proton)</option>
-          </select>
-        </label>
-      </div>
-      <p class="status hint only-native" data-i18n="run.nativeHint">No Windows o VIctory e o XCL rodam direto, com o D3D12 do próprio sistema: não há Proton, Wine nem prefixo para configurar.</p>
-      <div class="protons only-proton">
-        <div class="actions">
-          <b data-i18n="proton.title">Versões do Proton</b>
-          <span class="status" id="proton-info" role="status" data-i18n="proton.intro">Baixe o GE-Proton direto do GitHub, sem a Steam (tamanho e SHA-512 conferidos). O Proton Experimental aparece aqui se a Steam já o tiver instalado.</span>
+      <div class="subpanel" id="settings-compat" data-group="settings" role="tabpanel" aria-labelledby="subtab-settings-compat" hidden>
+        <div class="subtabs" role="tablist" data-group="compat" aria-label="Compatibilidade">
+          <button type="button" role="tab" id="subtab-compat-builds" data-subtab="builds" aria-controls="compat-builds" aria-selected="true" data-i18n="compat.tabBackend">Backend</button>
+          <button type="button" role="tab" id="subtab-compat-runner" data-subtab="runner" aria-controls="compat-runner" aria-selected="false" tabindex="-1" data-i18n="compat.tabRunner">Wine / Proton</button>
+          <button type="button" role="tab" class="not-windows" id="subtab-compat-gpu" data-subtab="gpu" aria-controls="compat-gpu" aria-selected="false" tabindex="-1" data-i18n="compat.tabGpu">GPU</button>
+          <button type="button" role="tab" id="subtab-compat-console" data-subtab="console" aria-controls="compat-console" aria-selected="false" tabindex="-1" data-i18n="compat.tabConsole">Console</button>
+          <button type="button" role="tab" class="not-windows" id="subtab-compat-overlay" data-subtab="overlay" aria-controls="compat-overlay" aria-selected="false" tabindex="-1" data-i18n="compat.tabOverlay">Overlay</button>
         </div>
-        <table id="proton-list"><tbody></tbody></table>
-        <div class="actions">
-          <button id="proton-check" data-i18n="proton.check">Procurar GE-Proton</button>
-          <select id="proton-releases" hidden data-i18n-attr="aria-label:proton.releases" aria-label="Releases do GE-Proton"></select>
-          <button id="proton-get" class="primary" hidden data-i18n="proton.download">Baixar e usar</button>
+        <div class="subpanel" id="compat-builds" data-group="compat" role="tabpanel" aria-labelledby="subtab-compat-builds">
+          <p class="status" id="runtimes-info" role="status" data-i18n="runtimes.intro">A build do ScarlettPort (placas AMD e outras) e a do VIctory-NVIDIA (placas NVIDIA), verificadas pelo builder no VirusTotal (uma camada de segurança, não uma garantia).</p>
+          <div id="build-detail" class="build-detail"></div>
+          <select data-path="backend.kind" hidden>
+            <option value="victory">VIctory</option>
+            <option value="xcl">XCL</option>
+            <option value="scarlett">ScarlettPort</option>
+          </select>
+          <input data-path="backend.exe" hidden>
+          <input type="checkbox" data-path="backend.auto" data-kind="bool" hidden>
+          <label class="field only-xcl">
+            <span><span data-i18n="compat.dxc">DXC</span> <em data-i18n="compat.dxcHint">(bin/x64 de um release do DirectXShaderCompiler)</em></span>
+            <div class="row"><input data-path="backend.dxc_dir"><button data-browse="dir" data-target="backend.dxc_dir" data-i18n="browse">Escolher…</button></div>
+          </label>
+          <label class="field only-xcl">
+            <span><span data-i18n="compat.opus">Pasta com opus.dll</span> <em data-i18n="compat.opusHint">(sem ele o áudio Opus fica mudo no Wine)</em></span>
+            <div class="row"><input data-path="backend.opus_dir"><button data-browse="dir" data-target="backend.opus_dir" data-i18n="browse">Escolher…</button></div>
+          </label>
+        </div>
+        <div class="subpanel" id="compat-runner" data-group="compat" role="tabpanel" aria-labelledby="subtab-compat-runner" hidden>
+        <div class="grid">
+          <label class="field">
+            <span><span data-i18n="run.with">Executar com</span></span>
+            <select data-path="runner.kind">
+              <option value="proton" data-i18n="run.proton">Proton (recomendado: já traz o vkd3d-proton)</option>
+              <option value="wine" data-i18n="run.wine">Wine do sistema + vkd3d-proton</option>
+              <option value="native" data-i18n="run.native">Nativo (Windows: sem Wine nem Proton)</option>
+            </select>
+          </label>
+        </div>
+        <p class="status hint only-native" data-i18n="run.nativeHint">No Windows o VIctory e o XCL rodam direto, com o D3D12 do próprio sistema: não há Proton, Wine nem prefixo para configurar.</p>
+        <div class="protons only-proton">
+          <div class="actions">
+            <b data-i18n="proton.title">Versões do Proton</b>
+            <span class="status" id="proton-info" role="status" data-i18n="proton.intro">Baixe o GE-Proton direto do GitHub, sem a Steam (tamanho e SHA-512 conferidos). O Proton Experimental aparece aqui se a Steam já o tiver instalado.</span>
+          </div>
+          <table id="proton-list"><tbody></tbody></table>
+          <div class="actions">
+            <button id="proton-check" data-i18n="proton.check">Procurar GE-Proton</button>
+            <select id="proton-releases" hidden data-i18n-attr="aria-label:proton.releases" aria-label="Releases do GE-Proton"></select>
+            <button id="proton-get" class="primary" hidden data-i18n="proton.download">Baixar e usar</button>
+          </div>
+        </div>
+        <label class="field only-wine">
+          <span><span data-i18n="run.vkd3d">vkd3d-proton</span> <em data-i18n="run.vkd3dHint">(release descompactado, com x64/d3d12.dll)</em></span>
+          <div class="row"><input data-path="runner.vkd3d_dir"><button data-browse="dir" data-target="runner.vkd3d_dir" data-i18n="browse">Escolher…</button></div>
+        </label>
+        <!-- What the defaults already cover: the Proton found, the launcher's own prefix, no extra
+             variables. Kept out of the way until someone needs it. -->
+        <details class="more">
+          <summary data-i18n="run.more">Opções avançadas</summary>
+        <label class="field not-native">
+          <span id="runner-path-label">Pasta do Proton</span>
+          <div class="row"><input data-path="runner.path" list="protons" placeholder="detectado automaticamente" data-i18n-attr="placeholder:run.pathPh"><button data-browse="any" data-target="runner.path" data-i18n="browse">Escolher…</button></div>
+          <datalist id="protons"></datalist>
+        </label>
+        <label class="field not-native">
+          <span><span data-i18n="run.prefix">Prefixo</span> <em data-i18n="run.prefixHint">(opcional: a pasta com o Windows simulado onde o jogo roda)</em></span>
+          <div class="row"><input data-path="runner.prefix" placeholder="~/.local/share/sixlauncher/…"><button data-browse="dir" data-target="runner.prefix" data-i18n="browse">Escolher…</button><button id="setup" type="button" data-i18n="setup">Preparar prefixo</button></div>
+        </label>
+        <label class="field">
+          <span><span data-i18n="run.env">Variáveis extras</span> <em data-i18n="run.envHint">(NOME=valor, uma por linha)</em></span>
+          <textarea data-path="env" data-kind="env" rows="3" placeholder="VICTORY_LOG=info"></textarea>
+        </label>
+        </details>
+        <p class="status" id="save-status" role="status"></p>
+        </div>
+        <div class="subpanel" id="compat-gpu" data-group="compat" role="tabpanel" aria-labelledby="subtab-compat-gpu" hidden>
+        <div class="grid not-windows">
+          <label class="field">
+            <span><span data-i18n="gpu.device">GPU que roda o jogo</span></span>
+            <select data-path="gpu.device" id="gpu-device">
+              <option value="auto" data-i18n="gpu.auto">Automática (a dedicada, se houver)</option>
+              <option value="system" data-i18n="gpu.system">Deixar o sistema escolher</option>
+            </select>
+          </label>
+          <label class="field">
+            <span><span data-i18n="gpu.profile">Perfil de variáveis</span> <em data-i18n="gpu.profileHint">(variáveis de ambiente de cada fabricante de GPU)</em></span>
+            <select data-path="gpu.profile">
+              <option value="auto" data-i18n="gpu.profileAuto">Automático (o da GPU escolhida)</option>
+              <option value="nvidia">NVIDIA</option>
+              <option value="amd">AMD</option>
+              <option value="intel">Intel</option>
+              <option value="off" data-i18n="gpu.profileOff">Nenhum</option>
+            </select>
+          </label>
+        </div>
+        <p class="status hint not-windows" id="gpu-info" data-i18n="gpu.hint">Em notebooks com duas GPUs, o launcher liga o PRIME offload (NVIDIA) ou o DRI_PRIME (AMD, Intel) para a GPU escolhida. As variáveis extras (Execução › Opções avançadas) sempre têm prioridade.</p>
+        </div>
+        <div class="subpanel" id="compat-console" data-group="compat" role="tabpanel" aria-labelledby="subtab-compat-console" hidden>
+          <div class="grid">
+            <label class="field" data-backends="victory scarlett">
+              <span><span data-i18n="compat.console">Console simulado</span></span>
+              <select data-path="backend.console">
+                <option value="series-x">Xbox Series X</option>
+                <option value="series-s">Xbox Series S</option>
+              </select>
+            </label>
+            <label class="field only-victory">
+              <span><span data-i18n="compat.unimpl">Funções não implementadas</span></span>
+              <select data-path="backend.unimplemented">
+                <option value="trap" data-i18n="compat.unimplTrap">trap: para e mostra qual foi (recomendado)</option>
+                <option value="zero" data-i18n="compat.unimplZero">zero: devolve 0 e segue</option>
+              </select>
+            </label>
+          </div>
+          <!-- ScarlettPort's player: the saves' backup and the name the title shows. -->
+          <div data-backends="scarlett">
+            <div class="toggles">
+              <label class="toggle">
+                <input type="checkbox" data-path="scarlett.backup_saves" data-kind="bool">
+                <span class="toggle-text"><b data-i18n="saves.backup">Backup dos saves</b> <span data-i18n="saves.backupHint">antes de cada partida, copia os saves para save-backups, ao lado da pasta de dados; ficam os 10 mais recentes</span></span>
+              </label>
+            </div>
+            <label class="field">
+              <span><span data-i18n="scarlett.playerName">Nome do jogador</span> <em data-i18n="scarlett.playerNameHint">(até 15 caracteres; vazio: o padrão do runtime)</em></span>
+              <input data-path="scarlett.player_name" maxlength="15" autocomplete="off">
+            </label>
+          </div>
+        </div>
+        <div class="subpanel" id="compat-overlay" data-group="compat" role="tabpanel" aria-labelledby="subtab-compat-overlay" hidden>
+        <div class="toggles not-windows">
+          <label class="toggle">
+            <input type="checkbox" data-path="performance.mangohud" data-kind="bool">
+            <span class="toggle-text"><b>MangoHud</b> <span data-i18n="perf.mangohud">mostra FPS, tempo de quadro e uso de GPU e CPU por cima do jogo</span><small class="status" id="mangohud-info"></small></span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" data-path="performance.gamemode" data-kind="bool">
+            <span class="toggle-text"><b>GameMode</b> <span data-i18n="perf.gamemode">deixa CPU e GPU no modo de desempenho enquanto o jogo roda</span><small class="status" id="gamemode-info"></small></span>
+          </label>
+        </div>
+        <div class="grid not-windows">
+          <label class="field only-mangohud">
+            <span><span data-i18n="perf.fpsLimit">Limite de FPS</span> <em data-i18n="perf.fpsLimitHint">(pelo MangoHud; vazio: sem limite)</em></span>
+            <input type="number" min="0" step="1" data-path="performance.fps_limit" data-kind="int" placeholder="60">
+          </label>
+          <label class="field only-mangohud">
+            <span><span data-i18n="perf.hudConfig">O que o overlay mostra</span> <em data-i18n="perf.hudConfigHint">(MANGOHUD_CONFIG; vazio: o padrão)</em></span>
+            <input data-path="performance.mangohud_config" placeholder="fps,frametime,gpu_stats,cpu_stats,ram,vram">
+          </label>
+        </div>
         </div>
       </div>
-      <label class="field only-wine">
-        <span><span data-i18n="run.vkd3d">vkd3d-proton</span> <em data-i18n="run.vkd3dHint">(release descompactado, com x64/d3d12.dll)</em></span>
-        <div class="row"><input data-path="runner.vkd3d_dir"><button data-browse="dir" data-target="runner.vkd3d_dir" data-i18n="browse">Escolher…</button></div>
-      </label>
-      <!-- What the defaults already cover: the Proton found, the launcher's own prefix, no extra
-           variables. Kept out of the way until someone needs it. -->
-      <details class="more">
-        <summary data-i18n="run.more">Opções avançadas</summary>
-      <label class="field not-native">
-        <span id="runner-path-label">Pasta do Proton</span>
-        <div class="row"><input data-path="runner.path" list="protons" placeholder="detectado automaticamente" data-i18n-attr="placeholder:run.pathPh"><button data-browse="any" data-target="runner.path" data-i18n="browse">Escolher…</button></div>
-        <datalist id="protons"></datalist>
-      </label>
-      <label class="field not-native">
-        <span><span data-i18n="run.prefix">Prefixo</span> <em data-i18n="run.prefixHint">(opcional: a pasta com o Windows simulado onde o jogo roda)</em></span>
-        <div class="row"><input data-path="runner.prefix" placeholder="~/.local/share/sixlauncher/…"><button data-browse="dir" data-target="runner.prefix" data-i18n="browse">Escolher…</button><button id="setup" type="button" data-i18n="setup">Preparar prefixo</button></div>
-      </label>
-      <label class="field">
-        <span><span data-i18n="run.env">Variáveis extras</span> <em data-i18n="run.envHint">(NOME=valor, uma por linha)</em></span>
-        <textarea data-path="env" data-kind="env" rows="3" placeholder="VICTORY_LOG=info"></textarea>
-      </label>
-      </details>
-      <p class="status" id="save-status" role="status"></p>
-     </section>
-
-     <section class="card not-windows" aria-labelledby="perf-title">
-      <p class="kicker" data-i18n="perf.kicker">Desempenho</p>
-      <h2 id="perf-title" data-i18n="perf.title">GPU e overlay</h2>
-      <div class="grid not-windows">
-        <label class="field">
-          <span><span data-i18n="gpu.device">GPU que roda o jogo</span></span>
-          <select data-path="gpu.device" id="gpu-device">
-            <option value="auto" data-i18n="gpu.auto">Automática (a dedicada, se houver)</option>
-            <option value="system" data-i18n="gpu.system">Deixar o sistema escolher</option>
-          </select>
-        </label>
-        <label class="field">
-          <span><span data-i18n="gpu.profile">Perfil de variáveis</span> <em data-i18n="gpu.profileHint">(variáveis de ambiente de cada fabricante de GPU)</em></span>
-          <select data-path="gpu.profile">
-            <option value="auto" data-i18n="gpu.profileAuto">Automático (o da GPU escolhida)</option>
-            <option value="nvidia">NVIDIA</option>
-            <option value="amd">AMD</option>
-            <option value="intel">Intel</option>
-            <option value="off" data-i18n="gpu.profileOff">Nenhum</option>
-          </select>
-        </label>
-      </div>
-      <p class="status hint not-windows" id="gpu-info" data-i18n="gpu.hint">Em notebooks com duas GPUs, o launcher liga o PRIME offload (NVIDIA) ou o DRI_PRIME (AMD, Intel) para a GPU escolhida. As variáveis extras (Execução › Opções avançadas) sempre têm prioridade.</p>
-      <div class="toggles not-windows">
-        <label class="toggle">
-          <input type="checkbox" data-path="performance.mangohud" data-kind="bool">
-          <span class="toggle-text"><b>MangoHud</b> <span data-i18n="perf.mangohud">mostra FPS, tempo de quadro e uso de GPU e CPU por cima do jogo</span><small class="status" id="mangohud-info"></small></span>
-        </label>
-        <label class="toggle">
-          <input type="checkbox" data-path="performance.gamemode" data-kind="bool">
-          <span class="toggle-text"><b>GameMode</b> <span data-i18n="perf.gamemode">deixa CPU e GPU no modo de desempenho enquanto o jogo roda</span><small class="status" id="gamemode-info"></small></span>
-        </label>
-      </div>
-      <div class="grid not-windows">
-        <label class="field only-mangohud">
-          <span><span data-i18n="perf.fpsLimit">Limite de FPS</span> <em data-i18n="perf.fpsLimitHint">(pelo MangoHud; vazio: sem limite)</em></span>
-          <input type="number" min="0" step="1" data-path="performance.fps_limit" data-kind="int" placeholder="60">
-        </label>
-        <label class="field only-mangohud">
-          <span><span data-i18n="perf.hudConfig">O que o overlay mostra</span> <em data-i18n="perf.hudConfigHint">(MANGOHUD_CONFIG; vazio: o padrão)</em></span>
-          <input data-path="performance.mangohud_config" placeholder="fps,frametime,gpu_stats,cpu_stats,ram,vram">
-        </label>
-      </div>
-     </section>
-
     </section>
 
     <section id="tab-doctor" class="panel" role="tabpanel" aria-labelledby="tabbtn-doctor" hidden>
@@ -561,75 +532,9 @@
       <pre id="log" data-empty="A saída do jogo e do Proton aparece aqui quando você clicar em Jogar." data-i18n-attr="data-empty:log.empty"></pre>
     </section>
 
-    <section id="tab-status" class="panel bare" role="tabpanel" aria-labelledby="tabbtn-status" hidden>
-      <div class="overall">
-        <div class="ov-head">
-          <div class="ov-main">
-            <p class="kicker" data-i18n="ov.kicker">Progresso geral · projeto mais perto de ser jogável</p>
-            <div class="big-score"><span id="ov-score">0</span><span class="pct">%</span></div>
-            <p class="ov-leader" id="ov-leader">&nbsp;</p>
-            <p class="ov-note" data-i18n="ov.notPlayable">O GTA VI ainda não é jogável no PC: a nota mostra até onde o projeto mais avançado chegou, não que o jogo roda.</p>
-          </div>
-          <div class="ov-stats">
-            <div class="ov-stat"><b id="ov-stage">-</b><small data-i18n="ov.stage">Marco mais avançado</small></div>
-            <div class="ov-stat"><b id="ov-top3">-</b><small data-i18n="ov.top3">Média do top 3</small></div>
-            <div class="ov-stat"><b id="ov-boot">-</b><small data-i18n="ov.boot">Iniciam o GTA VI</small></div>
-            <div class="ov-stat"><b id="ov-count">-</b><small data-i18n="ov.count">Projetos acompanhados</small></div>
-          </div>
-        </div>
-        <div class="mega">
-          <div class="mega-markers" id="mega-markers"></div>
-          <div class="mega-track"><div class="mega-fill" id="mega-fill"></div><div class="mega-ticks" id="mega-ticks"></div></div>
-          <div class="mega-labels" id="mega-labels"></div>
-        </div>
-        <div class="ov-history" id="ov-history" hidden>
-          <p data-i18n="ov.history">Pontuação do líder, dia a dia</p>
-          <svg id="ov-chart" viewBox="0 0 1000 70" preserveAspectRatio="none" aria-label="Pontuação do líder por dia" data-i18n-attr="aria-label:ov.historyAria">
-            <defs>
-              <linearGradient id="hg" x1="0" x2="1"><stop offset="0" stop-color="#7a5cff"/><stop offset=".55" stop-color="#ff2e7e"/><stop offset="1" stop-color="#ff8a3d"/></linearGradient>
-              <linearGradient id="hf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff2e7e" stop-opacity=".2"/><stop offset="1" stop-color="#ff2e7e" stop-opacity="0"/></linearGradient>
-            </defs>
-            <path id="ov-area" fill="url(#hf)"/>
-            <path id="ov-line" fill="none" stroke="url(#hg)" stroke-width="3" vector-effect="non-scaling-stroke"/>
-          </svg>
-        </div>
-      </div>
-
-      <div class="race-head">
-        <div>
-          <p class="kicker">PortWatch VI</p>
-          <h2 data-i18n="race.title">A corrida</h2>
-        </div>
-        <div class="actions">
-          <span class="status" id="status-info" role="status"></span>
-          <button id="status-refresh" data-i18n="status.refresh">Atualizar</button>
-        </div>
-      </div>
-      <div id="efforts"></div>
-      <div class="note" data-i18n="status.note">
-        Dados do PortWatch VI (portwatch-vi.xyz), um site independente que acompanha os projetos. As etapas
-        são estimativas do site e muitas são relatadas pelos próprios projetos. O launcher só lê esses
-        dados: não baixa nem roda nada dos projetos listados.
-      </div>
-
-      <div class="notify">
-        <div class="notify-head">
-          <div>
-            <p class="kicker" data-i18n="notify.kicker">Avisos</p>
-            <h2 data-i18n="notify.title">Notificações</h2>
-          </div>
-          <button id="notify-test" class="ghost" data-i18n="notify.test">Enviar um teste</button>
-        </div>
-        <p class="status" data-i18n="notify.intro">Enquanto estiver aberto, o SixLauncher confere a cada hora e avisa pelas notificações do sistema.</p>
-        <label class="toggle"><input type="checkbox" id="notify-race" data-notify="race"><span><b data-i18n="notify.race">Ultrapassagens na corrida</b><small data-i18n="notify.raceHint">Quando um projeto passa outro entre os 5 primeiros do PortWatch VI.</small></span></label>
-        <label class="toggle"><input type="checkbox" id="notify-runtimes" data-notify="runtimes"><span><b data-i18n="notify.runtimes">Builds novas do ScarlettPort, do VIctory e do XCL</b><small data-i18n="notify.runtimesHint">Quando sai uma build nova que você ainda não instalou.</small></span></label>
-        <label class="toggle"><input type="checkbox" id="notify-app" data-notify="app"><span><b data-i18n="notify.app">Versões novas do SixLauncher</b><small data-i18n="notify.appHint">Quando sai uma release nova do launcher.</small></span></label>
-        <span class="status" id="notify-info"></span>
-      </div>
-    </section>
   </main>
 
-  <footer class="wrap"><span><span id="app-version"></span> <span id="config-path"></span></span><p class="disclaimer" data-i18n="footer.disclaimer">Projeto da comunidade, sem afiliação nem aval da Rockstar Games, da Take-Two Interactive ou da Microsoft, e sem nenhum arquivo do jogo.</p><span class="prompts"><kbd>Ctrl</kbd><kbd>Enter</kbd> Jogar <kbd>Ctrl</kbd><kbd>D</kbd> Verificar <kbd>Ctrl</kbd><kbd>1-5</kbd> Abas</span></footer>
+  <footer class="wrap"><span><span id="app-version"></span> <span id="config-path"></span></span><p class="disclaimer" data-i18n="footer.disclaimer">Projeto da comunidade, sem afiliação nem aval da Rockstar Games, da Take-Two Interactive ou da Microsoft, e sem nenhum arquivo do jogo.</p><span class="prompts"><kbd>Ctrl</kbd><kbd>Enter</kbd> Jogar <kbd>Ctrl</kbd><kbd>D</kbd> Verificar <kbd>Ctrl</kbd><kbd>1-4</kbd> Abas</span></footer>
   <script src="app.js"></script>
 </body>
 </html>

@@ -5,8 +5,8 @@
 //! turns the configuration into the command line and environment each one
 //! documents in its README:
 //!
-//! * VIctory: `victory.exe run <title exe> --execute [--console series-s]
-//!   [-- title args]` with `VICTORY_GAME_DIR`, `VICTORY_DATA_DIR`, `VICTORY_CACHE_DIR`.
+//! * VIctory: `victory.exe play <title exe> [--series-s]` (the NVIDIA fork's start; `run <title
+//!   exe> --execute [--console series-s] -- <title args>` when there are title args) with `VICTORY_GAME_DIR`, `VICTORY_DATA_DIR`, `VICTORY_CACHE_DIR`.
 //! * XCL: `xcl.exe run <game folder> [-- title args]` with `XCL_DATA_ROOT`,
 //!   `XCL_DXC_DIR` (DXC's `dxcompiler.dll` + `dxil.dll`) and `XCL_OPUS_DIR`
 //!   (`opus.dll`: under Wine there is no Media Foundation Opus decoder).
@@ -44,6 +44,23 @@ fn require(cfg: &Config) -> Result<(PathBuf, PathBuf)> {
 
 pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
     let (exe, game) = require(cfg)?;
+    // `play`: the NVIDIA fork's own start (VIctory-NVIDIA `apps/victory/src/play.rs`), with the
+    // settings it plays with, the F1 menu's `victory-settings.txt` applied, DLSS / frame
+    // generation and its log; `run` starts the title bare, without any of them. Title arguments
+    // (which `play` has no place for) keep `run`.
+    if cfg.game.args.is_empty() {
+        let mut args = vec!["play".into(), to_windows(game_exe)];
+        if cfg.backend.console == Console::SeriesS {
+            args.push("--series-s".into());
+        }
+        let mut env = BTreeMap::from([
+            ("VICTORY_GAME_DIR".into(), to_windows(&game)),
+            ("VICTORY_DATA_DIR".into(), to_windows(&cfg.data_dir())),
+            ("VICTORY_CACHE_DIR".into(), to_windows(&cfg.cache_dir())),
+        ]);
+        env.extend(victory_window(cfg));
+        return Ok(Plan { exe, args, env });
+    }
     let mut args = vec!["run".into(), to_windows(game_exe), "--execute".into(), "--unimplemented".into()];
     args.push(cfg.backend.unimplemented.arg().into());
     if cfg.backend.console != Console::SeriesX {
@@ -59,6 +76,28 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         ("VICTORY_CACHE_DIR".into(), to_windows(&cfg.cache_dir())),
     ]);
     Ok(Plan { exe, args, env })
+}
+
+/// The game window's settings (shared with ScarlettPort's, `[scarlett]` window_*) as
+/// VIctory-NVIDIA's switches: `VICTORY_WINDOW_MODE` (maximized, or borderless: the same full
+/// screen as its F1 menu's FULLSCREEN), `VICTORY_WINDOW_MAX` and `VICTORY_WINDOW_TOPMOST`
+/// (SixLauncher's fork, branch sixlauncher-window: ported from ScarlettPort's lifecycle.rs).
+pub fn victory_window(cfg: &Config) -> Vec<(String, String)> {
+    use crate::config::WindowMode;
+    let s = &cfg.scarlett;
+    let mut env = Vec::new();
+    match s.window_mode {
+        WindowMode::Windowed => {}
+        WindowMode::Maximized => env.push(("VICTORY_WINDOW_MODE".into(), "maximized".into())),
+        WindowMode::Borderless => env.push(("VICTORY_WINDOW_MODE".into(), "borderless".into())),
+    }
+    if let Some((w, h)) = crate::scarlett::window_size(&s.window_max) {
+        env.push(("VICTORY_WINDOW_MAX".into(), format!("{w}x{h}")));
+    }
+    if s.always_on_top {
+        env.push(("VICTORY_WINDOW_TOPMOST".into(), "1".into()));
+    }
+    env
 }
 
 pub fn xcl_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
@@ -153,6 +192,16 @@ mod tests {
         let h = TempHome::new();
         let (mut cfg, game) = cfg(&h);
         cfg.backend.console = Console::SeriesS;
+        let played = plan(&cfg, &game.join("bin/title.exe")).unwrap();
+        assert_eq!(played.args, ["play", &paths::to_windows(&game.join("bin/title.exe")), "--series-s"], "the fork's own start");
+        assert!(!played.env.contains_key("VICTORY_WINDOW_MODE"), "windowed: nothing set");
+        cfg.scarlett.window_mode = crate::config::WindowMode::Borderless;
+        cfg.scarlett.window_max = "1600x900".into();
+        cfg.scarlett.always_on_top = true;
+        let windowed = plan(&cfg, &game.join("bin/title.exe")).unwrap();
+        assert_eq!(windowed.env["VICTORY_WINDOW_MODE"], "borderless");
+        assert_eq!(windowed.env["VICTORY_WINDOW_MAX"], "1600x900");
+        assert_eq!(windowed.env["VICTORY_WINDOW_TOPMOST"], "1");
         cfg.game.args = vec!["-x".into()];
         let plan = plan(&cfg, &game.join("bin/title.exe")).unwrap();
         assert_eq!(

@@ -8,9 +8,9 @@
 # * windows:  SixLauncher for Windows x64 (an installer, and a .zip with the window and the CLI);
 #             there VIctory and XCL run natively, without Proton or Wine
 #
-# VIctory and XCL are not built here: SixLauncher/builder (on Railway) builds, every
-# 3 hours, each public VIctory / XCL tree scoring 59% or more on PortWatch VI, scans it on
-# VirusTotal and publishes it on its own `runtimes` release, where the launcher installs it from
+# The backends are not built here: SixLauncher/builder (on Railway) builds, every 3 hours,
+# ScarlettPort (AMD and other cards) and VIctory-NVIDIA (NVIDIA cards), scans them on VirusTotal
+# and publishes them on its own `runtimes` release, where the launcher installs them from
 # (crates/core/src/update.rs).
 #
 # Runs on pushes to main, on pull requests and by hand (Actions > build > Run workflow).

@@ -7,7 +7,7 @@ use sixlauncher_core::config::{self, BackendKind, Config, Console, GpuProfile, R
 use sixlauncher_core::doctor::{self, Status};
 use sixlauncher_core::fixes::{self, Fix};
 use sixlauncher_core::runners::{self, Runner};
-use sixlauncher_core::{gamedir, gpu, integrity, launch, paths, perf, protons, report, scarlett, status, update, virustotal};
+use sixlauncher_core::{gamedir, gpu, integrity, launch, paths, perf, protons, report, scarlett, update};
 
 const HELP: &str = "\
 sixlauncher - runs an Xbox Series title you own on Linux through VIctory (VILinux)
@@ -17,7 +17,6 @@ on Windows natively (the `native` runner, the default there).
 Usage:
   sixlauncher setup [options]      write the configuration and prepare the prefix
       --game DIR                  the unpacked game folder (with MicrosoftGame.config)
-      --exe PATH                  the title's executable, relative to the game folder
       --backend-exe FILE          victory.exe, xcl.exe or scarlett.exe (the Windows build)
       --backend victory|xcl|scarlett  default: from the executable's name
       --console series-x|series-s victory and scarlett
@@ -64,22 +63,16 @@ Usage:
   sixlauncher gpus                 the GPUs, the one `auto` picks, MangoHud and GameMode
   sixlauncher config               print the configuration
   sixlauncher desktop              add a menu entry that runs the game
-  sixlauncher status               where VIctory, XCL and the others stand (PortWatch VI)
-  sixlauncher update [victory|xcl|scarlett|best] [--build NAME] [--force]
-                                  the installed and the published builds (ScarlettPort, the
-                                  default, and each public VIctory / XCL tree scoring 59% or
-                                  more on PortWatch VI, scanned on VirusTotal); with a backend, install its best build (--build:
-                                  a project, repository or archive from the list) and use it;
-                                  `best` is the backend ranked higher. A build VirusTotal flags is never installed;
-                                  with a local key the files are looked up again (--force skips
-                                  only that)
+  sixlauncher update [victory|xcl|scarlett|best] [--build NAME]
+                                  the installed and the published builds (ScarlettPort for AMD
+                                  and other cards, VIctory-NVIDIA for NVIDIA cards, scanned on
+                                  VirusTotal by the builder); with a backend, install its best
+                                  build (--build: a project, repository or archive from the
+                                  list) and use it; `best` is the recommended backend. A build
+                                  VirusTotal flagged is never installed
   sixlauncher rollback victory|xcl|scarlett [ID]
                                   list the builds earlier updates replaced (the last 3 are
                                   kept); with an ID (or `last`), put that build back in place
-  sixlauncher virustotal [--upload FILE]
-                                  look up the backend folder's .exe/.dll on VirusTotal by hash;
-                                  --upload sends one of them (by name) for analysis
-  sixlauncher virustotal --key KEY save the API key (\"\" removes it); or SIXLAUNCHER_VT_KEY
 ";
 
 fn fail(msg: impl std::fmt::Display) -> ExitCode {
@@ -91,86 +84,12 @@ fn abs(s: &str) -> PathBuf {
     paths::normalize(&paths::expand(PathBuf::from(s).as_path()))
 }
 
-fn print_status(r: &status::Report) {
-    println!("PortWatch VI ({}), updated {}", r.source, r.updated.as_deref().unwrap_or("?"));
-    if let Some(e) = &r.stale {
-        println!("offline, showing the cached copy: {e}");
-    }
-    let o = &r.overall;
-    let leader = o.leader.as_deref().and_then(|id| r.efforts.iter().find(|e| e.id == id)).map_or("-", |e| e.name.as_str());
-    println!(
-        "overall {}% (leader: {leader}), top-3 average {}%, {}/{} boot the game\n",
-        o.score, o.top3, o.booted, o.tracked
-    );
-    for e in &r.efforts {
-        let ours = e.backend.map(|b| format!(" [backend {}]", b.name())).unwrap_or_default();
-        let stage = if e.partial { format!("{} (em parte)", e.stage) } else { e.stage.clone() };
-        let fps = if e.gta.fps > 0.0 { format!(", ~{} fps", e.gta.fps) } else { String::new() };
-        println!("{:>5}%  {:<26} {:<34} {}{fps}{ours}", e.score, e.name, e.repo.as_deref().unwrap_or("(código fechado)"), stage);
-    }
-}
-
-fn print_verdicts(list: &[virustotal::Verdict]) {
-    for v in list {
-        let what = match v.state {
-            virustotal::State::Clean => format!("clean ({} engines, {} suspicious)", v.engines, v.suspicious),
-            virustotal::State::Flagged => format!("FLAGGED: {} of {} engines call it malicious", v.malicious, v.engines),
-            virustotal::State::Unknown => "not known to VirusTotal yet".into(),
-        };
-        println!("{:<20} {what}  {}", v.file, v.link);
-    }
-}
-
-fn virustotal_cmd(args: &[String]) -> ExitCode {
-    if args.first().map(String::as_str) == Some("--key") {
-        return match virustotal::save_key(args.get(1).map_or("", String::as_str)) {
-            Ok(()) => {
-                println!("saved in {}", virustotal::key_file().display());
-                ExitCode::SUCCESS
-            }
-            Err(e) => fail(e),
-        };
-    }
-    let Some(key) = virustotal::key() else {
-        return fail("no VirusTotal API key: `sixlauncher virustotal --key KEY` or SIXLAUNCHER_VT_KEY");
-    };
-    let cfg = match load() {
-        Ok(c) => c,
-        Err(code) => return code,
-    };
-    let dir = match virustotal::backend_dir(&cfg) {
-        Ok(d) => d,
-        Err(e) => return fail(e),
-    };
-    if args.first().map(String::as_str) == Some("--upload") {
-        let Some(name) = args.get(1) else { return fail("--upload needs a file name") };
-        let found = virustotal::binaries(&dir).ok().and_then(|l| l.into_iter().find(|p| p.file_name().is_some_and(|n| n.to_string_lossy() == name.as_str())));
-        let Some(path) = found else { return fail(format!("{name} is not a binary in {}", dir.display())) };
-        return match virustotal::upload(&key, &path) {
-            Ok(id) => {
-                println!("sent {}; analysis {id}. Run `sixlauncher virustotal` again in a few minutes.", path.display());
-                ExitCode::SUCCESS
-            }
-            Err(e) => fail(e),
-        };
-    }
-    match virustotal::check_dir(&dir, &key) {
-        Ok(list) => {
-            print_verdicts(&list);
-            if virustotal::blocking(&list).is_some() { ExitCode::FAILURE } else { ExitCode::SUCCESS }
-        }
-        Err(e) => fail(e),
-    }
-}
-
 fn update_cmd(args: &[String]) -> ExitCode {
-    let force = args.iter().any(|a| a == "--force");
     let mut build: Option<String> = None;
     let mut rest = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--force" => {}
             "--build" => match it.next() {
                 Some(b) => build = Some(b.clone()),
                 None => return fail("--build needs a project, repository or archive name"),
@@ -204,10 +123,9 @@ fn update_cmd(args: &[String]) -> ExitCode {
                     println!("{:<8} installed {installed:<13} newest {latest}{flag}", r.backend.name());
                     for b in &r.choices {
                         let a = &b.asset;
-                        let score = b.score.map_or(String::new(), |s| format!("{s:>5.1}%  "));
                         let vt = a.virustotal.as_ref().map_or("not scanned", |s| s.verdict.as_str());
                         println!(
-                            "           {score}{:<12} {:<28} {}  VirusTotal: {vt}",
+                            "           {:<12} {:<28} {}  VirusTotal: {vt}",
                             a.effort.as_deref().unwrap_or("-"),
                             a.repo.as_deref().unwrap_or("?"),
                             &a.commit[..a.commit.len().min(12)]
@@ -215,7 +133,7 @@ fn update_cmd(args: &[String]) -> ExitCode {
                     }
                 }
                 if let Some(best) = rt.recommended {
-                    println!("most advanced on PortWatch VI: {} (`sixlauncher update best`)", best.name());
+                    println!("recommended: {} (`sixlauncher update best`)", best.name());
                 }
                 ExitCode::SUCCESS
             }
@@ -233,20 +151,9 @@ fn update_cmd(args: &[String]) -> ExitCode {
             eprint!("\rdownloading {}: {}%", kind.name(), done * 100 / total.max(1));
         }
     };
-    let key = virustotal::key();
-    let mut check = |dir: &std::path::Path| -> sixlauncher_core::Result<()> {
-        // The workflow's VirusTotal result is checked by `update::install` itself; a
-        // local key only adds a second, fresh lookup.
-        let Some(key) = &key else { return Ok(()) };
-        let list = virustotal::check_dir(dir, key)?;
-        eprintln!();
-        print_verdicts(&list);
-        match virustotal::blocking(&list) {
-            Some(why) if !force => Err(sixlauncher_core::Error::Config(format!("{why}\nnot installed; `--force` installs it anyway"))),
-            _ => Ok(()),
-        }
-    };
-    // --build: a project (as PortWatch VI names it), a repository or an archive name.
+    // The builder's VirusTotal result ships with the build; `update::install` refuses a flagged one.
+    let mut check = |_: &std::path::Path| -> sixlauncher_core::Result<()> { Ok(()) };
+    // --build: a project, a repository or an archive name.
     let file = match &build {
         None => None,
         Some(want) => {
@@ -433,7 +340,6 @@ fn setup(args: &[String]) -> ExitCode {
         let Some(v) = it.next() else { return fail(format!("{flag} needs a value")) };
         match flag.as_str() {
             "--game" => cfg.game.dir = Some(abs(v)),
-            "--exe" => cfg.game.exe = Some(v.clone()).filter(|v| !v.is_empty()),
             "--backend-exe" => {
                 cfg.backend.exe = Some(abs(v));
                 if !backend_set
@@ -549,7 +455,7 @@ fn verify_cmd(args: &[String]) -> ExitCode {
             let Some(dir) = cfg.game_dir() else {
                 return fail("no game folder configured; pass a file: `sixlauncher verify FILE`");
             };
-            match gamedir::inspect(&dir).and_then(|info| gamedir::resolve_exe(&info, cfg.game.exe.as_deref())) {
+            match gamedir::inspect(&dir).and_then(|info| gamedir::resolve_exe(&info)) {
                 Ok(exe) => exe,
                 Err(e) => return fail(e),
             }
@@ -730,8 +636,7 @@ fn info(args: &[String]) -> ExitCode {
             None => return fail("no game folder: pass one or run `sixlauncher setup --game <folder>`"),
         },
     };
-    let override_exe = if args.is_empty() { cfg.game.exe.as_deref() } else { None };
-    let res = gamedir::inspect(&folder).and_then(|i| gamedir::resolve_exe(&i, override_exe).map(|e| (i, e)));
+    let res = gamedir::inspect(&folder).and_then(|i| gamedir::resolve_exe(&i).map(|e| (i, e)));
     let (i, exe) = match res {
         Ok(r) => r,
         Err(e) => return fail(e),
@@ -870,14 +775,6 @@ fn main() -> ExitCode {
         Some("update") => update_cmd(rest),
         Some("proton") => proton_cmd(rest),
         Some("rollback") => rollback_cmd(rest),
-        Some("virustotal") => virustotal_cmd(rest),
-        Some("status") => match status::report() {
-            Ok(r) => {
-                print_status(&r);
-                ExitCode::SUCCESS
-            }
-            Err(e) => fail(e),
-        },
         Some("--version") => {
             println!("sixlauncher {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS

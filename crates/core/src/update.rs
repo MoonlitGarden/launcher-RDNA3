@@ -1,12 +1,11 @@
-//! Keeps VIctory and XCL up to date from the builds SixLauncher Builder publishes.
+//! Keeps the backends up to date from the builds SixLauncher Builder publishes.
 //!
-//! Every 3 hours that service (SixLauncher/builder, on Railway) scores
-//! PortWatch VI's efforts like the site, builds every public VIctory or XCL tree
-//! scoring 59% or more for Windows, scans the binaries on VirusTotal and publishes
-//! them on its `runtimes` release. `runtimes.json` names each archive, the
-//! repository and commit it was built from, its size, its SHA-256, the VirusTotal
-//! result for that build and the effort's score: `victory` and `xcl` are the best
-//! build of each family, and `builds` lists them all, so one can be picked.
+//! Every 3 hours that service (SixLauncher/builder, on Railway) builds SixLauncher's two
+//! backends for Windows, ScarlettPort (AMD and other cards) and VIctory-NVIDIA (NVIDIA cards),
+//! scans the binaries on VirusTotal and publishes them on its `runtimes` release.
+//! `runtimes.json` names each archive, the repository and commit it was built from, its size,
+//! its SHA-256 and the VirusTotal result for that build: `victory` and `scarlett` are the build
+//! of each family, and `builds` lists them all.
 //!
 //! The launcher downloads only from that release: an archive comes only from the
 //! folder the manifest came from, its SHA-256 must match, the binaries inside
@@ -66,9 +65,6 @@ pub struct Manifest {
     /// Nothing was at the manifest's address (HTTP 404); set by the launcher, not read.
     #[serde(skip)]
     pub missing: bool,
-    /// The lowest PortWatch VI score the builder builds (59).
-    #[serde(default)]
-    pub min_score: Option<f64>,
     /// How the builder chose: every effort it looked at, and why it took or skipped it.
     #[serde(default)]
     pub candidates: Vec<Candidate>,
@@ -78,9 +74,6 @@ pub struct Manifest {
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct Build {
     pub family: BackendKind,
-    /// The effort's score on PortWatch VI when it was built (0-100).
-    #[serde(default)]
-    pub score: Option<f64>,
     /// The one host a build is made for (`macos`: VIctory for macOS, under Wine with D3DMetal);
     /// none for the Windows builds that run under Proton or Wine on Linux.
     #[serde(default)]
@@ -172,7 +165,7 @@ impl Manifest {
         if !list.is_empty() || macos {
             return list;
         }
-        self.asset(kind).map(|a| Build { family: kind, score: None, platform: None, asset: a.clone() }).into_iter().collect()
+        self.asset(kind).map(|a| Build { family: kind, platform: None, asset: a.clone() }).into_iter().collect()
     }
 
     /// The build of `kind` in the archive `file`, or the best one for this host when `file` is
@@ -765,7 +758,7 @@ mod tests {
     fn every_build_can_be_picked() {
         let m = parse_manifest(BUILDS).unwrap();
         let v = m.builds_of(BackendKind::Victory);
-        assert_eq!(v.iter().map(|b| (b.asset.effort.as_deref(), b.score)).collect::<Vec<_>>(), [(Some("ZETTROX"), Some(64.2)), (Some("Uilian"), Some(59.6))]);
+        assert_eq!(v.iter().map(|b| b.asset.effort.as_deref()).collect::<Vec<_>>(), [Some("ZETTROX"), Some("Uilian")]);
         assert!(m.builds_of(BackendKind::Xcl).is_empty());
         // A build for macOS only shows on a Mac, and a Mac sees only those.
         let mut mac = m.clone();

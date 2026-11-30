@@ -378,7 +378,7 @@ pub fn check_game(cfg: &Config) -> Vec<Check> {
             format!("{} is inside the VIctory source tree {}; keep game files outside it", dir.display(), tree.display()),
         ).coded("game.inTree", &[("path", dir.display().to_string()), ("tree", tree.display().to_string())])];
     }
-    let resolved = gamedir::inspect(&dir).and_then(|info| gamedir::resolve_exe(&info, cfg.game.exe.as_deref()).map(|exe| (info, exe)));
+    let resolved = gamedir::inspect(&dir).and_then(|info| gamedir::resolve_exe(&info).map(|exe| (info, exe)));
     let (info, exe) = match resolved {
         Ok(r) => r,
         Err(e) => return vec![check(Status::Fail, "game", e.to_string())],
@@ -393,9 +393,8 @@ pub fn check_game(cfg: &Config) -> Vec<Check> {
     let version = info.version.as_deref().map(|v| format!(" {v}")).unwrap_or_default();
     let shown = exe.strip_prefix(&info.folder).unwrap_or(&exe).display().to_string();
     let mut checks = vec![check(Status::Ok, "game", format!("{}{version}: {shown}", info.title()))];
-    if cfg.game.verify {
-        checks.push(check_game_hash(integrity::verify(&exe), &shown));
-    }
+    // Always: the player has no switch for it.
+    checks.push(check_game_hash(integrity::verify(&exe), &shown));
     checks
 }
 
@@ -660,8 +659,6 @@ mod tests {
         // The test executable is not the known one: a warning, not a failure.
         assert_eq!((c.len(), c[1].name.as_str(), c[1].status), (2, "game-sha256", Status::Warn));
         assert!(c[1].detail.contains("is not the known executable's (e95020b2fa4a)"), "{}", c[1].detail);
-        cfg.game.verify = false;
-        assert_eq!(check_game(&cfg).len(), 1, "verify off: no hash");
     }
 
     #[test]

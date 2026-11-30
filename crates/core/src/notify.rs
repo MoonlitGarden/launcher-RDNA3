@@ -1,9 +1,8 @@
 //! Desktop notifications: what changed since the launcher last looked.
 //!
-//! Three things are worth a notification, each with its own switch in the configuration
+//! Two things are worth a notification, each with its own switch in the configuration
 //! (`[notifications]`, see [`crate::config::NotificationsSection`]):
 //!
-//! - **race**: an effort passes another in PortWatch VI's race (see [`crate::status`]);
 //! - **runtimes**: a new build of VIctory or XCL is published (see [`crate::update`]);
 //! - **app**: a new version of SixLauncher is released (see [`crate::selfupdate`]).
 //!
@@ -21,29 +20,14 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{BackendKind, NotificationsSection};
-use crate::status::Report;
 use crate::update::Manifest;
 use crate::{paths, selfupdate, update};
-
-/// An effort only counts as passed while it was among this many leaders: below that the
-/// order changes too often to be news.
-pub const RACE_TOP: usize = 5;
-
-/// Where an effort stood the last time the race was read.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Standing {
-    pub id: String,
-    pub name: String,
-    pub score: f64,
-}
 
 /// What the launcher last saw. Every field is optional, so an older or damaged file only
 /// means a new baseline.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Seen {
-    /// The race's tracked efforts, best first.
-    pub race: Option<Vec<Standing>>,
     /// The newest published commit of each backend, by name.
     pub runtimes: BTreeMap<String, String>,
     /// The newest SixLauncher version already announced.
@@ -54,55 +38,10 @@ pub struct Seen {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Event {
-    /// `name` passed the efforts in `passed` (best first); `leader` when it now leads.
-    Overtake { id: String, name: String, score: f64, passed: Vec<String>, leader: bool },
     /// A new build of `backend` is published (`commit`, from `repo`, the tracker's `effort`).
     Runtime { backend: BackendKind, commit: String, repo: Option<String>, effort: Option<String> },
     /// SixLauncher `version` is released; this copy is `current`.
     App { version: String, current: String },
-}
-
-/// The race as it stands: the tracked efforts still online, best first.
-pub fn standings(report: &Report) -> Vec<Standing> {
-    let mut list: Vec<Standing> = report
-        .efforts
-        .iter()
-        .filter(|e| e.tier == "tracked" && !e.nuked)
-        .map(|e| Standing { id: e.id.clone(), name: e.name.clone(), score: e.score })
-        .collect();
-    list.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.name.cmp(&b.name)));
-    list
-}
-
-/// Who passed whom between two readings. An effort passes another when it was at or below
-/// it and is now strictly above it, and the other one was among the [`RACE_TOP`] leaders.
-/// Efforts new to the race pass nobody: they were not in it before.
-pub fn overtakes(before: &[Standing], now: &[Standing]) -> Vec<Event> {
-    let old = |id: &str| before.iter().position(|s| s.id == id).map(|i| (i, before[i].score));
-    let old_leader = before.first().map(|s| s.id.as_str());
-    let mut events = Vec::new();
-    for (rank, a) in now.iter().enumerate() {
-        let Some((_, a_was)) = old(&a.id) else { continue };
-        let passed: Vec<String> = now
-            .iter()
-            .filter(|b| b.id != a.id && a.score > b.score)
-            .filter_map(|b| {
-                let (b_pos, b_was) = old(&b.id)?;
-                (b_pos < RACE_TOP && a_was <= b_was).then(|| b.name.clone())
-            })
-            .collect();
-        if passed.is_empty() {
-            continue;
-        }
-        events.push(Event::Overtake {
-            id: a.id.clone(),
-            name: a.name.clone(),
-            score: a.score,
-            passed,
-            leader: rank == 0 && old_leader != Some(a.id.as_str()),
-        });
-    }
-    events
 }
 
 /// The builds published since the last look. `installed` gives the commit installed for a
@@ -136,8 +75,6 @@ pub fn new_app(seen: Option<&str>, latest: &str, current: &str) -> Option<Event>
 /// What was read this time; None for what could not be read (it keeps its baseline).
 #[derive(Default)]
 pub struct Sources<'a> {
-    /// PortWatch VI's race; a copy from the cache (offline) is not news and is left out.
-    pub race: Option<&'a Report>,
     pub runtimes: Option<&'a Manifest>,
     /// The commit installed for each backend.
     pub installed: BTreeMap<String, String>,
@@ -148,14 +85,6 @@ pub struct Sources<'a> {
 /// Compares `sources` with `seen`, moves `seen` on, and returns what the switches allow.
 pub fn check(settings: &NotificationsSection, seen: &mut Seen, sources: &Sources) -> Vec<Event> {
     let mut events = Vec::new();
-
-    if let Some(report) = sources.race.filter(|r| r.stale.is_none()) {
-        let now = standings(report);
-        if let Some(before) = seen.race.as_ref().filter(|_| settings.race) {
-            events.extend(overtakes(before, &now));
-        }
-        seen.race = Some(now);
-    }
 
     if let Some(manifest) = sources.runtimes {
         if settings.runtimes {
@@ -196,10 +125,9 @@ pub fn save_seen(path: &Path, seen: &Seen) -> crate::Result<()> {
     Ok(())
 }
 
-/// Reads the race, the runtimes and the newest SixLauncher (each that fails is skipped),
+/// Reads the runtimes and the newest SixLauncher (each that fails is skipped),
 /// and returns what is new for a copy at version `current`. Slow: call it off the UI thread.
 pub fn poll(settings: &NotificationsSection, current: &str) -> Vec<Event> {
-    let report = crate::status::report().ok();
     let manifest = update::fetch_manifest().ok();
     let app = selfupdate::fetch_manifest().ok().flatten();
     let installed = BackendKind::ALL
@@ -207,7 +135,6 @@ pub fn poll(settings: &NotificationsSection, current: &str) -> Vec<Event> {
         .filter_map(|k| update::installed_commit(k, &update::install_dir(k)).map(|c| (k.name().to_string(), c)))
         .collect();
     let sources = Sources {
-        race: report.as_ref(),
         runtimes: manifest.as_ref(),
         installed,
         app: app.as_ref().map(|m| (m.version.as_str(), current)),
@@ -227,86 +154,6 @@ mod tests {
     use super::*;
     use crate::update::{Asset, Scan};
 
-    fn st(id: &str, score: f64) -> Standing {
-        Standing { id: id.into(), name: id.to_uppercase(), score }
-    }
-
-    fn passed(events: &[Event]) -> Vec<(String, Vec<String>, bool)> {
-        events
-            .iter()
-            .map(|e| match e {
-                Event::Overtake { id, passed, leader, .. } => (id.clone(), passed.clone(), *leader),
-                other => panic!("{other:?}"),
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_pass_is_news_and_a_new_leader_says_so() {
-        let before = [st("a", 40.0), st("b", 35.0), st("c", 20.0)];
-        let now = [st("b", 45.0), st("a", 40.0), st("c", 20.0)];
-        assert_eq!(passed(&overtakes(&before, &now)), [("b".into(), vec!["A".into()], true)]);
-
-        // Passing two at once is one notification.
-        let now = [st("c", 41.0), st("a", 40.0), st("b", 35.0)];
-        assert_eq!(passed(&overtakes(&before, &now)), [("c".into(), vec!["A".into(), "B".into()], true)]);
-
-        // Not the leader yet.
-        let now = [st("a", 40.0), st("c", 36.0), st("b", 35.0)];
-        assert_eq!(passed(&overtakes(&before, &now)), [("c".into(), vec!["B".into()], false)]);
-    }
-
-    #[test]
-    fn no_news_without_a_pass() {
-        let before = [st("a", 40.0), st("b", 35.0)];
-        // Both moved, the order did not.
-        assert!(overtakes(&before, &[st("a", 50.0), st("b", 45.0)]).is_empty());
-        // A tie is not a pass.
-        assert!(overtakes(&before, &[st("a", 40.0), st("b", 40.0)]).is_empty());
-        // A newcomer at the top passed nobody: it was not in the race.
-        assert!(overtakes(&before, &[st("new", 90.0), st("a", 40.0), st("b", 35.0)]).is_empty());
-    }
-
-    #[test]
-    fn breaking_a_tie_is_a_pass() {
-        let before = [st("a", 40.0), st("b", 40.0)];
-        assert_eq!(passed(&overtakes(&before, &[st("b", 42.0), st("a", 40.0)])), [("b".into(), vec!["A".into()], true)]);
-    }
-
-    #[test]
-    fn only_the_leaders_count() {
-        let before: Vec<Standing> = (0..8).map(|i| st(&format!("e{i}"), 80.0 - 10.0 * i as f64)).collect();
-        // e7 jumps over e6 and e5 (6th and 7th, not news) and e4 (5th, news).
-        let mut now = before.clone();
-        now[7].score = 45.0;
-        now.sort_by(|a, b| b.score.total_cmp(&a.score));
-        assert_eq!(passed(&overtakes(&before, &now)), [("e7".into(), vec!["E4".into()], false)]);
-    }
-
-    fn report(efforts: &[(&str, &str, f64, bool)], stale: bool) -> Report {
-        let json = format!(
-            r#"{{"efforts": [{}]}}"#,
-            efforts
-                .iter()
-                .map(|(id, tier, score, nuked)| format!(
-                    r#"{{"id": "{id}", "name": "{id}", "repo": "o/{id}", "tier": "{tier}", "manualScore": {score}, "nuked": {nuked}, "gta": {{}}}}"#
-                ))
-                .collect::<Vec<_>>()
-                .join(",")
-        );
-        let mut r = crate::status::parse(&json).unwrap();
-        if stale {
-            r.stale = Some("offline".into());
-        }
-        r
-    }
-
-    #[test]
-    fn standings_leave_out_the_watchlist_and_the_offline() {
-        let r = report(&[("a", "tracked", 30.0, false), ("w", "watchlist", 90.0, false), ("n", "tracked", 80.0, true), ("b", "tracked", 50.0, false)], false);
-        assert_eq!(standings(&r).iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["b", "a"]);
-    }
-
     fn asset(commit: &str, verdict: Option<&str>) -> Asset {
         Asset {
             file: "x.tar.gz".into(),
@@ -320,7 +167,7 @@ mod tests {
     }
 
     fn manifest(victory: Option<Asset>, xcl: Option<Asset>) -> Manifest {
-        Manifest { schema: 1, published_at: None, run_url: None, victory, xcl, scarlett: None, recommended: None, builds: vec![], min_score: None, candidates: vec![], missing: false }
+        Manifest { schema: 1, published_at: None, run_url: None, victory, xcl, scarlett: None, recommended: None, builds: vec![], candidates: vec![], missing: false }
     }
 
     #[test]
@@ -350,45 +197,33 @@ mod tests {
     fn first_look_is_a_baseline_then_news() {
         let all = NotificationsSection::default();
         let mut seen = Seen::default();
-        let r1 = report(&[("a", "tracked", 40.0, false), ("b", "tracked", 30.0, false)], false);
         let m1 = manifest(Some(asset("v1", None)), None);
-        let events = check(&all, &mut seen, &Sources { race: Some(&r1), runtimes: Some(&m1), ..Default::default() });
+        let events = check(&all, &mut seen, &Sources { runtimes: Some(&m1), ..Default::default() });
         assert!(events.is_empty(), "{events:?}");
         assert_eq!(seen.runtimes.get("victory").map(String::as_str), Some("v1"));
 
-        let r2 = report(&[("a", "tracked", 40.0, false), ("b", "tracked", 50.0, false)], false);
         let m2 = manifest(Some(asset("v2", None)), None);
-        let sources = Sources { race: Some(&r2), runtimes: Some(&m2), app: Some(("0.2.0", "0.1.0")), ..Default::default() };
+        let sources = Sources { runtimes: Some(&m2), app: Some(("0.2.0", "0.1.0")), ..Default::default() };
         let events = check(&all, &mut seen.clone(), &sources);
         let kinds: Vec<&str> = events
             .iter()
             .map(|e| match e {
-                Event::Overtake { .. } => "overtake",
                 Event::Runtime { .. } => "runtime",
                 Event::App { .. } => "app",
             })
             .collect();
-        assert_eq!(kinds, ["overtake", "runtime", "app"]);
+        assert_eq!(kinds, ["runtime", "app"]);
 
         // Each switch silences its own kind, and the baseline still moves on.
-        let none = NotificationsSection { race: false, runtimes: false, app: false };
+        let none = NotificationsSection { runtimes: false, app: false };
         let mut quiet = seen.clone();
         assert!(check(&none, &mut quiet, &sources).is_empty());
         assert_eq!(quiet.app.as_deref(), Some("0.2.0"));
         assert_eq!(quiet.runtimes.get("victory").map(String::as_str), Some("v2"));
         assert!(check(&all, &mut quiet, &sources).is_empty());
 
-        let only_race = NotificationsSection { race: true, runtimes: false, app: false };
-        assert_eq!(check(&only_race, &mut seen.clone(), &sources).len(), 1);
-    }
-
-    #[test]
-    fn the_cached_race_is_not_news() {
-        let all = NotificationsSection::default();
-        let mut seen = Seen { race: Some(vec![st("a", 40.0), st("b", 30.0)]), ..Default::default() };
-        let stale = report(&[("a", "tracked", 40.0, false), ("b", "tracked", 50.0, false)], true);
-        assert!(check(&all, &mut seen, &Sources { race: Some(&stale), ..Default::default() }).is_empty());
-        assert_eq!(seen.race.as_ref().unwrap()[0].id, "a");
+        let only_app = NotificationsSection { runtimes: false, app: true };
+        assert_eq!(check(&only_app, &mut seen.clone(), &sources).len(), 1);
     }
 
     #[test]
@@ -396,7 +231,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let path = t.path().join("s/notifications.json");
         assert_eq!(load_seen(&path), Seen::default());
-        let seen = Seen { race: Some(vec![st("a", 1.5)]), runtimes: [("xcl".into(), "c".into())].into(), app: Some("0.1.2".into()) };
+        let seen = Seen { runtimes: [("xcl".into(), "c".into())].into(), app: Some("0.1.2".into()) };
         save_seen(&path, &seen).unwrap();
         assert_eq!(load_seen(&path), seen);
         fs::write(&path, "{not json").unwrap();

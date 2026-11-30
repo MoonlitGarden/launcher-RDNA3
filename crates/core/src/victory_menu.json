@@ -1,0 +1,1046 @@
+[
+ {
+  "var": "VICTORY_ADVISOR",
+  "label": "WHAT LIMITS FPS (F2)",
+  "values": [
+   [
+    "0",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": true,
+  "about": [
+   "A LINE AT THE TOP SAYS WHAT HOLDS THE FRAME RATE BACK",
+   "(THE CARD, THE CPU, SHADERS STILL BEING MADE) AND WHAT",
+   "MAY HELP. F2 TURNS IT ON OR OFF WHILE YOU PLAY."
+  ]
+ },
+ {
+  "var": "VICTORY_MENU_DLSS",
+  "label": "DLSS",
+  "values": [
+   [
+    "quality",
+    "QUALITY"
+   ],
+   [
+    "balanced",
+    "BALANCED"
+   ],
+   [
+    "performance",
+    "PERFORMANCE"
+   ],
+   [
+    "ultraperformance",
+    "ULTRA PERFORMANCE"
+   ],
+   [
+    "dlaa",
+    "DLAA (NATIVE)"
+   ],
+   [
+    "off",
+    "OFF"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "NVIDIA DLSS: THE GAME DRAWS A SMALLER PICTURE AND DLSS",
+   "UPSCALES IT. QUALITY LOOKS BEST, PERFORMANCE IS FASTER.",
+   "NEEDS AN RTX CARD. OFF: THE PICTURE AS THE GAME DRAWS IT."
+  ]
+ },
+ {
+  "var": "VICTORY_MENU_FRAMEGEN",
+  "label": "FRAME GENERATION",
+  "values": [
+   [
+    "0",
+    "OFF"
+   ],
+   [
+    "2",
+    "2X"
+   ],
+   [
+    "3",
+    "3X"
+   ],
+   [
+    "4",
+    "4X"
+   ],
+   [
+    "5",
+    "5X"
+   ],
+   [
+    "6",
+    "6X (MOST)"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ADDS FRAMES MADE BETWEEN THE GAME FRAMES: SMOOTHER",
+   "MOTION, A LITTLE MORE DELAY ON YOUR INPUT. 2X SHOWS TWICE",
+   "THE FRAMES. 3X AND MORE NEED AN RTX 50 CARD (OR A MOD)."
+  ]
+ },
+ {
+  "var": "VICTORY_MENU_FG_TYPE",
+  "label": "FRAME GEN TYPE",
+  "values": [
+   [
+    "auto",
+    "AUTO"
+   ],
+   [
+    "dlss",
+    "DLSS"
+   ],
+   [
+    "fsr",
+    "FSR 3 (OLDER CARDS)"
+   ],
+   [
+    "fsr4",
+    "FSR 4 (EXPERIMENTAL)"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "WHICH FRAME GENERATION: DLSS ON RTX 40 AND LATER, OR",
+   "AMD FSR 3 ON OLDER CARDS (2X ONLY). AUTO PICKS THE ONE",
+   "YOUR CARD RUNS."
+  ]
+ },
+ {
+  "var": "VICTORY_MOVIE_GATE",
+  "label": "FRAME GEN PAUSED IN MOVIES",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: FRAME GENERATION PAUSES WHILE THE GAME PLAYS A MOVIE.",
+   "IN THE WORLD THE GAME WORKS ON A MOVIE NEARLY EVERY FRAME,",
+   "SO ON MAY LEAVE FRAME GENERATION OFF THE WHOLE TIME."
+  ]
+ },
+ {
+  "var": "VICTORY_MFG_UNLOCKER",
+  "label": "MFG UNLOCKER (MOD, RTX 20/30)",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "A MOD, NOT OURS: DLSS FRAME GEN ON RTX 20 AND 30 CARDS.",
+   "ON: DOWNLOADED FROM ITS GITHUB, RUN WITH DLSS FRAME GEN.",
+   "NVIDIA DOES NOT SUPPORT IT. IF THE GAME FAILS, TURN IT OFF."
+  ]
+ },
+ {
+  "var": "VICTORY_FORCE_MFG_RTX40",
+  "label": "FORCE 3X ON RTX 40 (MOD)",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "RTX 40: 3X DLSS FRAME GEN THROUGH MFG UNLOCKER (A MOD).",
+   "NO FLIP METERING ON RTX 40: PACING IS LESS EVEN THAN 2X.",
+   "IF THE CARD GIVES FEWER, 2X STAYS. APPLIES AT NEXT START."
+  ]
+ },
+ {
+  "var": "VICTORY_MENU_FPS",
+  "label": "FRAME RATE CAP",
+  "values": [
+   [
+    "1000",
+    "NONE"
+   ],
+   [
+    "120",
+    "120"
+   ],
+   [
+    "60",
+    "60"
+   ],
+   [
+    "30",
+    "30 (THE GAME)"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "THE MOST FRAMES A SECOND SHOWN. 30 IS WHAT THE GAME RUNS",
+   "AT ON THE CONSOLE. A CAP KEEPS FRAMES EVEN AND THE CARD",
+   "COOLER. NONE: AS MANY AS THE PC MAKES."
+  ]
+ },
+ {
+  "var": "VICTORY_FPS_LINE",
+  "label": "FPS AT THE TOP",
+  "values": [
+   [
+    "1",
+    "ON"
+   ],
+   [
+    "0",
+    "OFF"
+   ]
+  ],
+  "live": true,
+  "about": [
+   "THE LINE AT THE TOP OF THE SCREEN WITH THE FRAME RATE",
+   "AND THE TIME EACH FRAME TAKES.",
+   ""
+  ]
+ },
+ {
+  "var": "VICTORY_PANEL",
+  "label": "STATS PANEL (F3)",
+  "values": [
+   [
+    "0",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": true,
+  "about": [
+   "A PANEL OF NUMBERS: FRAME TIMES, CARD AND MEMORY USE,",
+   "WHAT WAS SKIPPED OR IS WAITED FOR. F3 TURNS IT ON OR",
+   "OFF WHILE YOU PLAY."
+  ]
+ },
+ {
+  "var": "VICTORY_FULLSCREEN",
+  "label": "FULLSCREEN (NO BORDER)",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: THE GAME FILLS THE SCREEN IN A WINDOW WITH NO BORDER.",
+   "OFF: A NORMAL WINDOW YOU CAN MOVE AND RESIZE.",
+   ""
+  ]
+ },
+ {
+  "var": "VICTORY_CONTROLS",
+  "label": "CONTROLS",
+  "values": [
+   [
+    "",
+    "AUTO"
+   ],
+   [
+    "keyboard",
+    "KEYBOARD"
+   ],
+   [
+    "gamepad",
+    "GAMEPAD"
+   ],
+   [
+    "dualsense",
+    "DUALSENSE (NATIVE)"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "AUTO: CONTROLLER PROMPTS, KEYBOARD ONES WHEN MOUSE AND",
+   "KEYBOARD IS ON. GAMEPAD, DUALSENSE: CONTROLLERS ONLY.",
+   "KEYBOARD: THE GAME ALWAYS SEES THE KEYBOARD AND MOUSE."
+  ]
+ },
+ {
+  "var": "VICTORY_MOUSE_CAPTURE",
+  "label": "MOUSE CAPTURE",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: THE MOUSE STAYS IN THE GAME WINDOW AND ITS POINTER",
+   "IS HIDDEN WHILE YOU PLAY. OFF: THE POINTER STAYS FREE.",
+   ""
+  ]
+ },
+ {
+  "var": "VICTORY_MNK",
+  "label": "MOUSE AND KEYBOARD",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: PLAY WITH A KEYBOARD AND MOUSE (THE KEYS ARE IN KEY",
+   "BINDINGS), AND THE GAME SHOWS KEYBOARD PROMPTS.",
+   "OFF: CONTROLLERS ONLY, WITH CONTROLLER PROMPTS."
+  ]
+ },
+ {
+  "var": "VICTORY_MENU_KEY_BINDINGS",
+  "label": "KEY BINDINGS",
+  "values": [
+   [
+    "",
+    "ENTER OPENS"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ENTER OPENS THE LIST OF ACTIONS AND THEIR KEYS, TO PUT",
+   "ANOTHER KEY OR MOUSE BUTTON ON ONE. NEEDS MOUSE AND",
+   "KEYBOARD ON."
+  ]
+ },
+ {
+  "var": "VICTORY_VEHICLE_AUTO_CENTER",
+  "label": "VEHICLE AUTO-CENTER",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": true,
+  "about": [
+   "ON: THE GAME SWINGS THE CAMERA BACK BEHIND A VEHICLE",
+   "YOU DRIVE. OFF: THE CAMERA STAYS WHERE YOU TURNED IT.",
+   ""
+  ]
+ },
+ {
+  "var": "VICTORY_IME_ENGLISH",
+  "label": "ENGLISH KEYBOARD",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: AN ENGLISH KEYBOARD LAYOUT IS USED IN THE GAME",
+   "WINDOW, SO ANOTHER LANGUAGE INPUT DOES NOT TAKE THE KEYS.",
+   ""
+  ]
+ },
+ {
+  "var": "VICTORY_ADAPTER",
+  "label": "GPU",
+  "values": [
+   [
+    "",
+    "AUTO"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "WHICH GRAPHICS CARD RUNS THE GAME, ON A PC WITH MORE",
+   "THAN ONE. AUTO LETS WINDOWS AND THE GAME PICK.",
+   ""
+  ]
+ },
+ {
+  "var": "VICTORY_MENU_CONSOLE",
+  "label": "CONSOLE",
+  "values": [
+   [
+    "series-x",
+    "SERIES X"
+   ],
+   [
+    "series-s",
+    "SERIES S (FASTER)"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "WHICH CONSOLE THE GAME RUNS AS. SERIES X: MORE DETAIL AT",
+   "A BIGGER SIZE. SERIES S: LESS DETAIL, SMALLER, FASTER ON",
+   "SMALLER CARDS."
+  ]
+ },
+ {
+  "var": "VICTORY_MENU_RES",
+  "label": "SERIES X PICTURE",
+  "values": [
+   [
+    "1440",
+    "2560X1440"
+   ],
+   [
+    "1080to1440",
+    "1080P TO 1440P"
+   ],
+   [
+    "4k",
+    "3840X2160"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "THE SIZE THE GAME DRAWS AT AS A SERIES X. SMALLER IS",
+   "FASTER. 1080P TO 1440P: DRAWN AT 1080P, SHOWN AT 1440P.",
+   ""
+  ]
+ },
+ {
+  "var": "VICTORY_MENU_S_RES",
+  "label": "SERIES S PICTURE",
+  "values": [
+   [
+    "720",
+    "1280X720 (THE GAME)"
+   ],
+   [
+    "626",
+    "1113X626"
+   ],
+   [
+    "540",
+    "960X540"
+   ],
+   [
+    "360",
+    "640X360 (FASTEST)"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "THE SIZE THE GAME RENDERS AT. THE PICTURE IS 1920X1080.",
+   "OTHER THAN 720 NEEDS DLSS: 720 QUALITY, 626 BALANCED, 540",
+   "PERFORMANCE, 360 ULTRA PERF. NO DLAA: IT STOPS THE GAME."
+  ]
+ },
+ {
+  "var": "VICTORY_DLSS_PRESET",
+  "label": "DLSS MODEL",
+  "values": [
+   [
+    "",
+    "DEFAULT"
+   ],
+   [
+    "auto",
+    "AUTO (BY MODE)"
+   ],
+   [
+    "k",
+    "K"
+   ],
+   [
+    "j",
+    "J"
+   ],
+   [
+    "m",
+    "M"
+   ],
+   [
+    "l",
+    "L"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "THE DLSS MODEL THAT UPSCALES. DEFAULT: THE ONE THE GAME",
+   "SHIPS WITH. AUTO: WHAT NVIDIA ADVISES FOR THE DLSS MODE.",
+   "OR PICK ONE YOURSELF."
+  ]
+ },
+ {
+  "var": "VICTORY_AMBIENT",
+  "label": "LIGHT ESTIMATE",
+  "values": [
+   [
+    "0.8",
+    "0.8"
+   ],
+   [
+    "1",
+    "1"
+   ],
+   [
+    "0.5",
+    "0.5"
+   ],
+   [
+    "",
+    "OFF"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "LIGHT FOR PLACES THE GAME LIGHTS WITH ITS RAY TRACING,",
+   "MADE WITHOUT IT. HIGHER IS BRIGHTER IN SHADE.",
+   "OFF: NONE, SO ROOMS AND SHADOWS ARE DARKER."
+  ]
+ },
+ {
+  "var": "VICTORY_SHADOW_LIFT",
+  "label": "GRAY SHADOW LIFT",
+  "values": [
+   [
+    "0",
+    "0% (OFF)"
+   ],
+   [
+    "0.03",
+    "10%"
+   ],
+   [
+    "0.06",
+    "20%"
+   ],
+   [
+    "0.09",
+    "30%"
+   ],
+   [
+    "0.12",
+    "40%"
+   ],
+   [
+    "0.15",
+    "50%"
+   ],
+   [
+    "0.18",
+    "60%"
+   ],
+   [
+    "0.21",
+    "70%"
+   ],
+   [
+    "0.24",
+    "80%"
+   ],
+   [
+    "0.27",
+    "90%"
+   ],
+   [
+    "0.3",
+    "100% (MAX)"
+   ]
+  ],
+  "live": true,
+  "about": [
+   "BRIGHTENS DARK SCENE PIXELS BEFORE THE INTERFACE.",
+   "0% IS OFF, 100% IS THE MAXIMUM GRAY LIFT.",
+   "APPLIES LIVE AND SAVES WITHOUT RESTARTING."
+  ]
+ },
+ {
+  "var": "VICTORY_PROBE_NEUTRAL",
+  "label": "NEUTRAL PROBE LIGHT",
+  "values": [
+   [
+    "0.3",
+    "ON"
+   ],
+   [
+    "0",
+    "OFF"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: PLAIN GRAY LIGHT WHERE THE LIGHT ESTIMATE HAS NONE,",
+   "IN PLACE OF A COLOURED CAST. NO EFFECT WITH RAY TRACING",
+   "ON OR LIGHT ESTIMATE OFF."
+  ]
+ },
+ {
+  "var": "VICTORY_AMBIENT_SPECULAR",
+  "label": "REFLECTION ESTIMATE",
+  "values": [
+   [
+    "1",
+    "ON"
+   ],
+   [
+    "",
+    "OFF"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: REFLECTIONS GET A STAND-IN FOR WHAT THEY WOULD SHOW,",
+   "IN PLACE OF THE SKY. IT CAN TAKE ODD COLOURS: OFF IF",
+   "REFLECTIONS LOOK WRONG."
+  ]
+ },
+ {
+  "var": "VICTORY_AMBIENT_AIR",
+  "label": "FOG CAP",
+  "values": [
+   [
+    "1",
+    "1"
+   ],
+   [
+    "1.5",
+    "1.5"
+   ],
+   [
+    "2",
+    "2"
+   ],
+   [
+    "",
+    "NONE"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "THE MOST LIGHT THE FOG AND HAZE MAY HAVE. LOWER KEEPS",
+   "FOG FROM GLOWING TOO BRIGHT. NONE: AS THE GAME MAKES IT.",
+   ""
+  ]
+ },
+ {
+  "var": "VICTORY_BVH_BUILDER",
+  "label": "RAY TRACING",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "THE RAY TRACING OF THE GAME: LIGHT, SHADOWS, REFLECTIONS.",
+   "LOOKS BEST, BUT SLOWER, AND IT NEEDS MORE CARD MEMORY.",
+   "OFF: LIGHT ESTIMATE STANDS IN."
+  ]
+ },
+ {
+  "var": "VICTORY_WATER_LIGHT",
+  "label": "WATER LIGHT",
+  "values": [
+   [
+    "",
+    "ON"
+   ],
+   [
+    "0",
+    "OFF"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: THE WATER GETS THE LIGHT OF ITS OWN DEPTH. OFF: THE",
+   "WATER IS DARKER AND BLUER, A LITTLE FASTER.",
+   ""
+  ]
+ },
+ {
+  "var": "VICTORY_LEAVE_OUT",
+  "label": "FACE RELOCATION AND HEAT HAZE",
+  "values": [
+   [
+    "02384a60fda6f2d0,731a39171b568298",
+    "LEFT OUT"
+   ],
+   [
+    "",
+    "RUN (SLOWER, SMEARS)"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "LEFT OUT: TWO STEPS OF THE GAME ARE SKIPPED, THE FACE",
+   "RELOCATION AND THE HEAT HAZE. FASTER, AND THEY BROKE THE",
+   "PICTURE ON SOME CARDS. RUN: THE GAME DOES BOTH."
+  ]
+ },
+ {
+  "var": "VICTORY_EARLY_DEPTH",
+  "label": "EARLY DEPTH TEST",
+  "values": [
+   [
+    "1",
+    "ON"
+   ],
+   [
+    "",
+    "OFF"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: PIXELS HIDDEN BEHIND OTHERS ARE DROPPED BEFORE THEY",
+   "ARE COLOURED, AS ON THE CONSOLE. FASTER. OFF IS FOR",
+   "TESTS."
+  ]
+ },
+ {
+  "var": "VICTORY_WC_NO_BACK",
+  "label": "SKIP BIG COPY-BACKS",
+  "values": [
+   [
+    "1",
+    "ON"
+   ],
+   [
+    "",
+    "OFF"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: WHAT SHADERS WRITE INTO BIG BUFFERS STAYS ON THE",
+   "CARD, NOT COPIED BACK TO THE PC EACH FRAME. FASTER.",
+   "OFF ONLY TO TEST A MISSING PART OF THE PICTURE."
+  ]
+ },
+ {
+  "var": "VICTORY_SOFT_VIEWS",
+  "label": "SOFT VIEWS (NO CUT FREEZES)",
+  "values": [
+   [
+    "copies",
+    "ON"
+   ],
+   [
+    "",
+    "OFF"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: MEMORY THE GAME MAPS TWICE IS KEPT AS COPIES, NOT",
+   "AS WINDOWS VIEWS, WHICH FROZE THE GAME AT CUTS.",
+   ""
+  ]
+ },
+ {
+  "var": "VICTORY_TEXTURE_NO_WAIT",
+  "label": "TEXTURE NO WAIT",
+  "values": [
+   [
+    "1",
+    "ON"
+   ],
+   [
+    "",
+    "OFF"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: A TEXTURE STILL LOADING IS SHOWN WITH WHAT IS THERE,",
+   "NOT WAITED FOR. FEWER STALLS, A BLURRY TEXTURE FOR A",
+   "MOMENT."
+  ]
+ },
+ {
+  "var": "VICTORY_PAINTED_EVERY",
+  "label": "REPAINTED TEXTURES",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "EVERY FRAME"
+   ],
+   [
+    "4",
+    "EVERY 4 FRAMES"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "TEXTURES THE GAME PAINTS AGAIN WITHOUT SAYING SO ARE",
+   "LOOKED AT THIS OFTEN. OFTENER SHOWS CHANGES SOONER,",
+   "BUT COSTS TIME. OFF: THE USUAL CHECKS."
+  ]
+ },
+ {
+  "var": "VICTORY_RELAY",
+  "label": "RELAY (SPEED, TRIANGLES)",
+  "values": [
+   [
+    "2",
+    "2"
+   ],
+   [
+    "1",
+    "1"
+   ],
+   [
+    "0",
+    "0 OFF"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "SENDS THE DRAWING OF THE GAME TO THE CARD FROM A THREAD",
+   "OF OURS. HIGHER STAGES ARE FASTER, AND MAY SHOW BROKEN",
+   "TRIANGLES ON SOME PCS: LOWER IT IF THEY DO."
+  ]
+ },
+ {
+  "var": "VICTORY_CARD_STEPS",
+  "label": "CARD STEPS",
+  "values": [
+   [
+    "2",
+    "2"
+   ],
+   [
+    "1",
+    "1"
+   ],
+   [
+    "0",
+    "0 OFF"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "STEPS THAT WAITED FOR THE CARD ON THE CPU ARE DONE ON THE",
+   "CARD IN ORDER. HIGHER STAGES ARE FASTER: LOWER IT IF",
+   "THE PICTURE BREAKS."
+  ]
+ },
+ {
+  "var": "VICTORY_PLACED_FILLS",
+  "label": "CONSTANTS AFTER PLACED COPIES",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: A FILL THAT READS WHAT A COPY JUST WROTE TAKES IT",
+   "FROM THE CARD, NOT AFTER A WAIT. FASTER ON SOME PCS.",
+   ""
+  ]
+ },
+ {
+  "var": "VICTORY_NARROW_BARRIERS",
+  "label": "NARROW GPU BARRIERS",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: THE WAITS BETWEEN GPU WORK COVER ONLY WHAT IS USED,",
+   "NOT EVERYTHING. CAN BE FASTER. A TEST: OFF IF THE",
+   "PICTURE BREAKS."
+  ]
+ },
+ {
+  "var": "VICTORY_INDIRECT_BATCH",
+  "label": "INDIRECT BATCH",
+  "values": [
+   [
+    "2",
+    "2"
+   ],
+   [
+    "1",
+    "1"
+   ],
+   [
+    "0",
+    "0 OFF"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "DRAWS THE GAME HAS THE CARD WORK OUT ARE SENT IN BATCHES.",
+   "HIGHER STAGES BATCH MORE: FASTER. LOWER IT IF PARTS OF",
+   "THE PICTURE GO MISSING."
+  ]
+ },
+ {
+  "var": "VICTORY_CARD_BUFFERS_MIN_KB",
+  "label": "CARD COMPARES FROM (KB)",
+  "values": [
+   [
+    "64",
+    "64"
+   ],
+   [
+    "1024",
+    "1024"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "THE SMALLEST GAME BUFFER CHECKED FOR CHANGES ON THE CARD",
+   "IN PLACE OF THE CPU. 64 CHECKS MORE OF THEM THERE: LESS",
+   "CPU TIME, MORE CARD MEMORY."
+  ]
+ },
+ {
+  "var": "VICTORY_PORT_CONSTANTS",
+  "label": "CONSTANTS HEAP IN PLACE",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: THE SMALL GRAPHICS HEAP OF THE GAME LIVES IN CARD",
+   "MEMORY IN PLACE, NOT AS COPIES. A TEST: OFF IF THE",
+   "PICTURE BREAKS."
+  ]
+ },
+ {
+  "var": "VICTORY_THIN",
+  "label": "THIN LISTS",
+  "values": [
+   [
+    "1",
+    "ON"
+   ],
+   [
+    "",
+    "OFF"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: THE DRAWING CALLS OF THE GAME ARE RECORDED ON OUR",
+   "THREADS. USUALLY FASTER. FRAME GENERATION NEEDS IT, OR",
+   "ASYNC SUBMIT."
+  ]
+ },
+ {
+  "var": "VICTORY_JOIN_PARTS",
+  "label": "JOIN PARTS",
+  "values": [
+   [
+    "8",
+    "8"
+   ],
+   [
+    "",
+    "1 (OFF)"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "HOW MANY PARTS OF THE GAME WORK ARE SENT TO THE CARD AS",
+   "ONE. 8 SENDS FEWER, BIGGER PIECES: LESS CPU TIME.",
+   ""
+  ]
+ },
+ {
+  "var": "VICTORY_ASYNC_SUBMIT",
+  "label": "ASYNC SUBMIT (FRAME GEN WITHOUT THIN)",
+  "values": [
+   [
+    "",
+    "OFF"
+   ],
+   [
+    "1",
+    "ON"
+   ]
+  ],
+  "live": false,
+  "about": [
+   "ON: WORK FOR THE CARD IS SENT FROM A THREAD OF OURS, IN",
+   "ORDER. LETS FRAME GENERATION RUN WITH THIN LISTS OFF.",
+   ""
+  ]
+ }
+]

@@ -114,7 +114,7 @@ cargo test --workspace   # 146 passed in crates/core (simulated Proton/Wine, loc
   skipped a feature that was already in the code).
 - **Sandboxed by default.** Without the sandbox the window reads `~/.config/sixlauncher/config.toml`,
   and `ctrl+Return` would start the real game through Proton. Use `start --real` only on purpose.
-- **The UI fills in after the window maps** (config, checks, PortWatch VI and update banner come from
+- **The UI fills in after the window maps** (config, checks and update banner come from
   `invoke()`s): `start` waits 2 s; the Verificação tab needs ~3 s after `ctrl+3` to finish checking.
 - **The update banner** ("SixLauncher 0.1.x disponível") shows because the local build is 0.1.0: it
   is not an error and pushes the content down about 120 px.

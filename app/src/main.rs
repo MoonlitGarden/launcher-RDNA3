@@ -16,7 +16,6 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_updater::UpdaterExt;
-use sixlauncher_core::avatars;
 use sixlauncher_core::config::{self, Config};
 use sixlauncher_core::doctor::{self, Check};
 use sixlauncher_core::fixes::{self, Fix};
@@ -30,9 +29,7 @@ use sixlauncher_core::scarlett;
 use sixlauncher_core::protons::{self, Release};
 use sixlauncher_core::runners::{self, ProtonInstall, Runner};
 use sixlauncher_core::selfupdate;
-use sixlauncher_core::status::{self, Report};
 use sixlauncher_core::update::{self, Runtimes};
-use sixlauncher_core::virustotal::{self, Verdict};
 
 /// The game the window started, if it is still running.
 #[derive(Default)]
@@ -48,20 +45,14 @@ struct AppState {
     protons: Vec<ProtonInstall>,
     log_file: PathBuf,
     running: bool,
-    /// A VirusTotal API key is saved (the key itself never goes to the window).
-    virustotal: bool,
     /// `linux`, `macos` or `windows`: which runners the window offers.
     platform: &'static str,
 }
 
 #[derive(Serialize)]
 struct Installed {
-    /// The new build's executable; None when VirusTotal stopped the install.
+    /// The new build's executable.
     exe: Option<String>,
-    /// Whether VirusTotal was asked (there is a key).
-    checked: bool,
-    verdicts: Vec<Verdict>,
-    blocked: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -123,7 +114,6 @@ fn get_state(running: State<Running>) -> Result<AppState, String> {
         protons: runners::find_protons(&paths::home()),
         log_file: launch::log_file(),
         running: running.child.lock().unwrap().is_some(),
-        virustotal: virustotal::key().is_some(),
         platform: std::env::consts::OS,
     })
 }
@@ -131,6 +121,26 @@ fn get_state(running: State<Running>) -> Result<AppState, String> {
 #[tauri::command]
 fn save_config(config: Config) -> Result<String, String> {
     config::save(&config).map(|p| p.display().to_string()).map_err(err)
+}
+
+/// VIctory-NVIDIA's F1 menu settings and the file they are kept in (the launcher's own page of
+/// the in-game menu).
+#[derive(serde::Serialize)]
+struct VictoryMenu {
+    file: String,
+    settings: Vec<sixlauncher_core::victory_menu::Setting>,
+}
+
+#[tauri::command]
+fn victory_menu(config: Config) -> VictoryMenu {
+    let file = sixlauncher_core::victory_menu::settings_file(&config);
+    VictoryMenu { file: file.display().to_string(), settings: sixlauncher_core::victory_menu::read(&file) }
+}
+
+/// Sets one of the F1 menu's settings (an empty value: unset); it applies at the game's next start.
+#[tauri::command]
+fn victory_menu_set(config: Config, var: String, value: String) -> Result<(), String> {
+    sixlauncher_core::victory_menu::write(&sixlauncher_core::victory_menu::settings_file(&config), &var, &value).map_err(err)
 }
 
 #[tauri::command]
@@ -179,23 +189,13 @@ async fn find_games() -> Vec<GameInfo> {
     found.iter().filter_map(|d| gamedir::inspect(d).ok()).collect()
 }
 
-/// The .exe files in the game folder, for the Executável step (config's own first).
-#[tauri::command]
-async fn game_executables(dir: String) -> Result<Vec<String>, String> {
-    let dir = paths::expand(&PathBuf::from(dir));
-    tauri::async_runtime::spawn_blocking(move || gamedir::find_executables(&dir)).await.map_err(err)?.map_err(err)
-}
-
-/// The game's executable against the known SHA-256 (integrity.rs); `None` when the
-/// automatic check is off or there is no game folder yet.
+/// The game's executable against the known SHA-256 (integrity.rs), always checked; `None` when
+/// there is no game folder yet.
 #[tauri::command]
 async fn verify_game(config: Config) -> Result<Option<integrity::Verdict>, String> {
-    if !config.game.verify {
-        return Ok(None);
-    }
     let Some(dir) = config.game_dir() else { return Ok(None) };
     tauri::async_runtime::spawn_blocking(move || {
-        let exe = gamedir::inspect(&dir).and_then(|info| gamedir::resolve_exe(&info, config.game.exe.as_deref()))?;
+        let exe = gamedir::inspect(&dir).and_then(|info| gamedir::resolve_exe(&info))?;
         integrity::verify(&exe).map(Some)
     })
     .await
@@ -219,19 +219,6 @@ async fn setup_prefix(config: Config) -> Result<Vec<String>, String> {
     })
     .await
     .map_err(err)?
-}
-
-/// Where each effort stands, from PortWatch VI (read only; the cached copy when offline).
-#[tauri::command]
-async fn portwatch_status() -> Result<Report, String> {
-    tauri::async_runtime::spawn_blocking(status::report).await.map_err(err)?.map_err(err)
-}
-
-/// The efforts' pictures as `data:` URLs by id (downloaded here, cached for a week),
-/// so the window itself never loads anything from other sites.
-#[tauri::command]
-async fn portwatch_avatars(wanted: Vec<avatars::Wanted>) -> Result<std::collections::HashMap<String, String>, String> {
-    tauri::async_runtime::spawn_blocking(move || avatars::fetch_all(&wanted)).await.map_err(err)
 }
 
 /// The installed and the newest builds of VIctory and XCL (the `runtimes` release), with
@@ -302,15 +289,13 @@ async fn proton_remove(running: State<'_, Running>, name: String, config: Config
 }
 
 /// Downloads, checks and installs a build of `backend`: the archive `file` from the list of
-/// published builds, or the best one. With a VirusTotal
-/// key, its binaries are looked up first and a flagged build is not installed
-/// unless `force`. Progress arrives as `runtime-progress` events.
+/// published builds, or the best one. The builder's VirusTotal result ships with the build and
+/// `update::install` refuses a flagged one. Progress arrives as `runtime-progress` events.
 #[tauri::command]
 async fn install_runtime(
     app: AppHandle,
     running: State<'_, Running>,
     backend: config::BackendKind,
-    force: bool,
     file: Option<String>,
 ) -> Result<Installed, String> {
     if running.child.lock().unwrap().is_some() {
@@ -325,91 +310,27 @@ async fn install_runtime(
                 let _ = app.emit("runtime-progress", Progress { backend, done, total });
             }
         };
-        let key = virustotal::key();
-        let mut verdicts = Vec::new();
-        let mut blocked = None;
-        let result = update::install(backend, file.as_deref(), &mut progress, &mut |dir| {
-            let Some(key) = &key else { return Ok(()) };
-            verdicts = virustotal::check_dir(dir, key)?;
-            match virustotal::blocking(&verdicts).filter(|_| !force) {
-                Some(why) => {
-                    blocked = Some(why.clone());
-                    Err(sixlauncher_core::Error::Config(why))
-                }
-                None => Ok(()),
-            }
-        });
-        let checked = key.is_some();
-        match result {
-            Ok(exe) => Ok(Installed { exe: Some(exe.display().to_string()), checked, verdicts, blocked: None }),
-            Err(_) if blocked.is_some() => Ok(Installed { exe: None, checked, verdicts, blocked }),
-            Err(e) => Err(e),
-        }
+        let exe = update::install(backend, file.as_deref(), &mut progress, &mut |_| Ok(()))?;
+        Ok::<_, sixlauncher_core::Error>(Installed { exe: Some(exe.display().to_string()) })
     })
     .await
     .map_err(err)?
     .map_err(err)
 }
 
-/// Saves the VirusTotal API key (an empty one removes it).
-#[tauri::command]
-fn virustotal_key(key: String) -> Result<bool, String> {
-    virustotal::save_key(&key).map_err(err)?;
-    Ok(virustotal::key().is_some())
-}
-
-/// Looks up the binaries next to the backend executable in use.
-#[tauri::command]
-async fn virustotal_check(config: Config) -> Result<Vec<Verdict>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let key = virustotal::key().ok_or("no VirusTotal API key is saved")?;
-        let dir = virustotal::backend_dir(&config).map_err(err)?;
-        virustotal::check_dir(&dir, &key).map_err(err)
-    })
-    .await
-    .map_err(err)?
-}
-
-/// Sends one binary of the backend's folder (by name) to VirusTotal for analysis.
-#[tauri::command]
-async fn virustotal_upload(config: Config, file: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let key = virustotal::key().ok_or("no VirusTotal API key is saved")?;
-        let dir = virustotal::backend_dir(&config).map_err(err)?;
-        let path = virustotal::binaries(&dir)
-            .map_err(err)?
-            .into_iter()
-            .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy() == file))
-            .ok_or_else(|| format!("{file} is not a binary of the backend's folder"))?;
-        virustotal::upload(&key, &path).map_err(err)
-    })
-    .await
-    .map_err(err)?
-}
-
 /// Only one look at a time, so two looks never announce the same news twice.
 #[derive(Default)]
 struct Notifier(tauri::async_runtime::Mutex<()>);
 
-/// What changed since the last look (an effort passed another in the race, a new runtime
-/// build, a new SixLauncher), filtered by the switches in `[notifications]`. The window
-/// words each event in the player's language and shows it as a desktop notification.
+/// What changed since the last look (a new backend build, a new SixLauncher), always on: the
+/// player has no switch for them. The window words each event in the player's language and
+/// shows it as a desktop notification.
 #[tauri::command]
 async fn notifications_poll(app: AppHandle, notifier: State<'_, Notifier>) -> Result<Vec<notify::Event>, String> {
     let _one = notifier.0.lock().await;
     let current = app.package_info().version.to_string();
-    let settings = config::load().map_err(err)?.notifications;
+    let settings = config::NotificationsSection::default();
     tauri::async_runtime::spawn_blocking(move || notify::poll(&settings, &current)).await.map_err(err)
-}
-
-/// Turns each kind of notification on or off, in the saved configuration (the rest of it
-/// is left as saved).
-#[tauri::command]
-fn notifications_set(settings: config::NotificationsSection) -> Result<config::NotificationsSection, String> {
-    let mut cfg = config::load().map_err(err)?;
-    cfg.notifications = settings;
-    config::save(&cfg).map_err(err)?;
-    Ok(cfg.notifications)
 }
 
 /// The package Tauri's bundler stamped into this binary, if any.
@@ -837,20 +758,19 @@ fn main() {
             get_state,
             save_config,
             guess_backend,
+            victory_menu,
+            victory_menu_set,
             run_doctor,
             apply_fixes,
             report_default_path,
             export_report,
             game_info,
-            game_executables,
             find_games,
             verify_game,
             verify_file,
             setup_prefix,
             dry_run,
             hardware,
-            portwatch_status,
-            portwatch_avatars,
             runtime_status,
             runtime_rollback,
             install_runtime,
@@ -858,14 +778,10 @@ fn main() {
             proton_available,
             proton_install,
             proton_remove,
-            virustotal_key,
-            virustotal_check,
-            virustotal_upload,
             app_update_check,
             app_update_install,
             app_restart,
             notifications_poll,
-            notifications_set,
             create_desktop_entry,
             launch_game,
             prepare_shaders,

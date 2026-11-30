@@ -40,19 +40,23 @@ pub fn build(cfg: &Config) -> Result<Launch> {
 pub fn build_with(cfg: &Config, gpus: &[gpu::Gpu], tools: &perf::Tools) -> Result<Launch> {
     let game_dir = cfg.game_dir().ok_or_else(|| Error::Game("no game folder is set".into()))?;
     let info = gamedir::inspect(&game_dir)?;
-    let game_exe = gamedir::resolve_exe(&info, cfg.game.exe.as_deref())?;
+    let game_exe = gamedir::resolve_exe(&info)?;
     let plan = backends::plan(cfg, &game_exe)?;
     // ScarlettPort's runtime is a console program: through Proton's steam.exe it gets a Wine
     // console window of its own and the Log tab stays empty. In the prefix directly its output
     // comes to the launcher, as `scarlett prepare`'s does.
-    let console = cfg.backend.kind == crate::config::BackendKind::Scarlett;
+    // VIctory's `play` (the NVIDIA fork's own start: its settings, the F1 menu's file, DLSS)
+    // prints its log the same way.
+    use crate::config::BackendKind;
+    let scarlett = cfg.backend.kind == BackendKind::Scarlett;
+    let console = scarlett || cfg.backend.kind == BackendKind::Victory;
     let mut launch = wrap_as(cfg, plan, gpus, console)?;
     launch.env.extend(perf::env_for(&cfg.performance));
     launch.env.extend(cfg.env.clone());
     // Memory: a light Proton log and, on 16 GB, ScarlettPort's caches cut down; never over a
     // value the user or the process environment set.
     let seen: BTreeMap<String, String> = std::env::vars().chain(launch.env.clone()).collect();
-    launch.env.extend(crate::memguard::run_env(crate::memguard::ram_for_run(), console, &seen));
+    launch.env.extend(crate::memguard::run_env(crate::memguard::ram_for_run(), scarlett, &seen));
     let mut argv = perf::wrapper(&cfg.performance, tools);
     argv.append(&mut launch.argv);
     launch.argv = argv;
@@ -83,10 +87,14 @@ fn wrap_as(cfg: &Config, plan: backends::Plan, gpus: &[gpu::Gpu], console: bool)
     };
     if matches!(runner, Runner::Proton(_)) && in_prefix {
         let existing = env.get("WINEDLLOVERRIDES").or(base.get("WINEDLLOVERRIDES")).cloned();
-        env.insert(
-            "WINEDLLOVERRIDES".into(),
-            crate::runners::merge_dll_overrides(existing.as_deref(), crate::runners::PROTON_PREFIX_OVERRIDE),
-        );
+        let mut overrides = crate::runners::merge_dll_overrides(existing.as_deref(), crate::runners::PROTON_PREFIX_OVERRIDE);
+        // DXVK-NVAPI (DLSS, Reflex): Proton's `run` verbs make it native when
+        // PROTON_ENABLE_NVAPI=1; `runinprefix` leaves Wine's stub, and VIctory's DLSS found no
+        // NVIDIA driver behind it.
+        if env.get("PROTON_ENABLE_NVAPI").or(base.get("PROTON_ENABLE_NVAPI")).is_some_and(|v| v == "1") {
+            overrides.push_str(";nvapi64,nvofapi64=n");
+        }
+        env.insert("WINEDLLOVERRIDES".into(), overrides);
     }
     Ok(Launch { argv, env, cwd: cfg.data_dir(), cache: cfg.cache_dir(), prefix, guard: crate::memguard::plan(), proton })
 }
@@ -566,14 +574,16 @@ mod tests {
         let argv = launch.argv;
         assert_eq!(argv[1], "runinprefix");
         // Proton's `run` verbs would make these native; `runinprefix` leaves them to us.
-        assert_eq!(launch.env.get("WINEDLLOVERRIDES").map(String::as_str), Some("d3d12,d3d12core,dxgi=n,b"));
+        assert!(launch.env["WINEDLLOVERRIDES"].starts_with("d3d12,d3d12core,dxgi=n,b"));
         assert!(prepare_shaders(&cfg).unwrap().env["WINEDLLOVERRIDES"].starts_with("d3d12,d3d12core,dxgi=n,b"));
         assert!(argv.contains(&paths::to_windows(&game.join("bin/title.exe"))));
         cfg.backend.kind = crate::config::BackendKind::Victory;
         cfg.backend.exe = Some(testutil::fake_pe(&h.path().join("v/victory.exe"), 0x8664));
+        cfg.game.args.clear();
         let victory = build_with(&cfg, &[], &perf::Tools::default()).unwrap();
-        assert_eq!(victory.argv[1], "waitforexitandrun", "VIctory unchanged");
-        assert!(!victory.env.contains_key("WINEDLLOVERRIDES"), "Proton's own run sets them");
+        assert_eq!(victory.argv[1], "runinprefix", "VIctory's `play` writes to the log too");
+        assert!(victory.argv.iter().any(|a| a == "play"));
+        assert!(victory.env["WINEDLLOVERRIDES"].starts_with("d3d12,d3d12core,dxgi=n,b"));
     }
 
     #[test]

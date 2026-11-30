@@ -271,9 +271,13 @@ impl Default for ScarlettSection {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BackendSection {
+    /// The backend picked for this machine's card at every load ([`Config::pick_backend`]):
+    /// VIctory-NVIDIA on an NVIDIA card, ScarlettPort on the others. On unless the player
+    /// picks one by hand.
+    pub auto: bool,
     pub kind: BackendKind,
     /// victory.exe, xcl.exe or scarlett.exe: the backend's Windows build.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -286,6 +290,29 @@ pub struct BackendSection {
     /// XCL: a folder with opus.dll.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opus_dir: Option<PathBuf>,
+}
+
+impl Default for BackendSection {
+    fn default() -> Self {
+        BackendSection {
+            auto: true,
+            kind: BackendKind::default(),
+            exe: None,
+            console: Console::default(),
+            unimplemented: Unimplemented::default(),
+            dxc_dir: None,
+            opus_dir: None,
+        }
+    }
+}
+
+/// The backend for a card of `vendor` (None: no card found): VIctory-NVIDIA on NVIDIA's,
+/// ScarlettPort on every other.
+pub fn backend_for(vendor: Option<crate::gpu::Vendor>) -> BackendKind {
+    match vendor {
+        Some(crate::gpu::Vendor::Nvidia) => BackendKind::Victory,
+        _ => BackendKind::Scarlett,
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -372,11 +399,10 @@ pub struct DirsSection {
 
 /// Which desktop notifications the window sends (see [`crate::notify`]). All are on until
 /// the player turns one off.
+/// (Not `deny_unknown_fields`: older files still have a `race` switch, now gone.)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct NotificationsSection {
-    /// An effort passes another in PortWatch VI's race.
-    pub race: bool,
     /// A new build of VIctory or XCL is published.
     pub runtimes: bool,
     /// A new version of SixLauncher is released.
@@ -385,7 +411,7 @@ pub struct NotificationsSection {
 
 impl Default for NotificationsSection {
     fn default() -> Self {
-        NotificationsSection { race: true, runtimes: true, app: true }
+        NotificationsSection { runtimes: true, app: true }
     }
 }
 
@@ -412,6 +438,26 @@ fn opt(p: &Option<PathBuf>) -> Option<PathBuf> {
 impl Config {
     pub fn game_dir(&self) -> Option<PathBuf> {
         opt(&self.game.dir)
+    }
+
+    /// With `backend.auto`: the backend for the card the game runs on (`[gpu] device`, else the
+    /// one `auto` picks) and, when it changes, its installed build. `installed` gives that
+    /// build's executable for a backend, if one is installed.
+    pub fn pick_backend(&mut self, gpus: &[crate::gpu::Gpu], installed: impl Fn(BackendKind) -> Option<PathBuf>) {
+        if !self.backend.auto {
+            return;
+        }
+        let vendor = match crate::gpu::choose(&self.gpu.device, gpus) {
+            crate::gpu::Choice::Gpu(g) => Some(g.vendor),
+            _ => crate::gpu::pick_auto(gpus).map(|g| g.vendor),
+        };
+        let kind = backend_for(vendor);
+        if kind != self.backend.kind || self.backend_exe().is_none() {
+            self.backend.kind = kind;
+            if let Some(exe) = installed(kind) {
+                self.backend.exe = Some(exe);
+            }
+        }
     }
 
     pub fn backend_exe(&self) -> Option<PathBuf> {
@@ -469,7 +515,16 @@ pub fn load_from(path: &Path) -> Result<Config> {
 }
 
 pub fn load() -> Result<Config> {
-    load_from(&paths::config_file())
+    let mut cfg = load_from(&paths::config_file())?;
+    // (Not in tests: their results would follow the card of the PC they run on.)
+    if cfg!(test) {
+        return Ok(cfg);
+    }
+    cfg.pick_backend(&crate::gpu::list(), |kind| {
+        let exe = crate::update::install_dir(kind).join(crate::update::exe_name(kind));
+        exe.is_file().then_some(exe)
+    });
+    Ok(cfg)
 }
 
 pub fn save_to(cfg: &Config, path: &Path) -> Result<()> {
@@ -511,13 +566,15 @@ mod tests {
         cfg.env.insert("VICTORY_LOG".into(), "info".into());
         cfg.gpu = GpuSection { device: "0000:01:00.0".into(), profile: GpuProfile::Nvidia };
         cfg.performance = PerformanceSection { mangohud: true, mangohud_config: None, fps_limit: Some(60), gamemode: true };
-        cfg.notifications.race = false;
+        cfg.notifications.runtimes = false;
         let text = cfg.to_toml().unwrap();
         assert_eq!(Config::from_toml(&text).unwrap(), cfg);
         assert!(text.contains("console = \"series-s\""), "{text}");
         assert!(text.contains("[gpu]\ndevice = \"0000:01:00.0\"\nprofile = \"nvidia\""), "{text}");
         // A file from before [gpu] and [performance] existed still loads, with the defaults.
         let old = Config::from_toml("[game]\nargs = []\n").unwrap();
+        // An older file, with the `race` switch that is gone, still loads.
+        assert!(Config::from_toml("[notifications]\nrace = true\nruntimes = false\n").unwrap().notifications.runtimes == false);
         assert_eq!((old.gpu.device.as_str(), old.performance.gamemode), ("auto", false));
     }
 
@@ -535,14 +592,31 @@ mod tests {
         assert_eq!((cfg.backend.kind, cfg.runner.kind), (BackendKind::Scarlett, RunnerKind::Proton));
         assert_eq!(cfg.data_dir(), h.home().join(".local/share/sixlauncher/scarlett/data"));
         assert_eq!(cfg.prefix(), h.home().join(".local/share/sixlauncher/compatdata"));
-        assert_eq!(cfg.notifications, NotificationsSection { race: true, runtimes: true, app: true });
+        assert_eq!(cfg.notifications, NotificationsSection { runtimes: true, app: true });
+    }
+
+    #[test]
+    fn the_backend_follows_the_card_unless_picked_by_hand() {
+        use crate::gpu::Vendor;
+        assert_eq!(backend_for(Some(Vendor::Nvidia)), BackendKind::Victory);
+        assert_eq!(backend_for(Some(Vendor::Amd)), BackendKind::Scarlett);
+        assert_eq!(backend_for(None), BackendKind::Scarlett);
+        let mut cfg = Config::default();
+        assert!(cfg.backend.auto, "on by default");
+        cfg.pick_backend(&[], |k| Some(PathBuf::from(format!("/rt/{}.exe", k.name()))));
+        assert_eq!((cfg.backend.kind, cfg.backend.exe.as_deref()), (BackendKind::Scarlett, Some(Path::new("/rt/scarlett.exe"))));
+        cfg.backend.auto = false;
+        cfg.backend.kind = BackendKind::Xcl;
+        cfg.pick_backend(&[], |_| None);
+        assert_eq!(cfg.backend.kind, BackendKind::Xcl, "a pick by hand stays");
     }
 
     #[test]
     fn notifications_default_on_and_keep_the_others() {
         let cfg = Config::from_toml("[notifications]\nruntimes = false\n").unwrap();
-        assert_eq!(cfg.notifications, NotificationsSection { race: true, runtimes: false, app: true });
-        assert!(Config::from_toml("[notifications]\nnews = true\n").is_err());
+        assert_eq!(cfg.notifications, NotificationsSection { runtimes: false, app: true });
+        // An old or unknown switch is let pass.
+        assert!(Config::from_toml("[notifications]\nnews = true\n").is_ok());
     }
 
     #[test]

@@ -1,5 +1,5 @@
 //! Checks the game's files against known SHA-256 values: the executable, every time the game
-//! folder changes and before playing (when `game.verify` is on), and a .zip on request.
+//! folder changes and before playing (always), and a .zip on request.
 //!
 //! A file that does not match is not refused: it can be another version. The check only says
 //! whether the file is the one these values describe, so a changed or damaged file shows.

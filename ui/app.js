@@ -15,7 +15,6 @@ const plain = (sel, text) => I18N.raw($(sel), text);
 
 let config = null;
 let pendingForce = false;
-let statusLoaded = false;
 const MAX_LOG_LINES = 5000;
 
 // -- the form <-> the configuration --------------------------------------------------------
@@ -82,6 +81,7 @@ function refreshVisibility() {
   const backend = $('[data-path="backend.kind"]').value;
   const runner = $('[data-path="runner.kind"]').value;
   for (const el of $$(".only-victory")) el.hidden = backend !== "victory";
+  for (const el of $$(".only-not-victory")) el.hidden = backend === "victory";
   for (const el of $$(".only-xcl")) el.hidden = backend !== "xcl";
   for (const el of $$("[data-backends]")) el.hidden = !el.dataset.backends.split(" ").includes(backend);
   const preset = $('[data-path="scarlett.preset"]').value || "stable";
@@ -102,22 +102,27 @@ function refreshVisibility() {
   showRunLabel();
 }
 
-// The hero's second chip: the backend with the build in use (its project on the tracker), and
+// The hero's second chip: the backend with the build in use (its project), and
 // how it runs, with the Proton chosen. What Jogar is about to run, without opening a tab.
 function showRunLabel() {
   const backend = $('[data-path="backend.kind"]').value;
   const runner = $('[data-path="runner.kind"]').value;
   const exe = $('[data-path="backend.exe"]').value.trim();
   const r = lastRuntimes && lastRuntimes.backends.find((b) => b.backend === backend);
-  const build = r && r.exe && r.exe === exe ? inUseChoice(r) : null;
-  const what = [BACKEND_NAME[backend] || backend, build && (build.effort || build.repo)].filter(Boolean).join(" ");
+  const build = r && r.exe && r.exe === exe ? (r.choices || []).find((c) => c.commit === r.installed) : null;
+  // The engine once ("VIctory-NVIDIA", not "VIctory VIctory-NVIDIA"), then what it runs under,
+  // with Proton's folder name tidied ("Proton - Experimental" -> "Proton Experimental"); the
+  // build's commit in the tooltip.
+  const what = (build && build.effort) || BACKEND_NAME[backend] || backend;
   let layer = runner === "native" ? t("run.nativeLabel") : runner === "wine" ? "Wine + vkd3d-proton" : "Proton";
   if (runner === "proton") {
     const path = $('[data-path="runner.path"]').value.trim();
     const p = (protonList || []).find((x) => x.path === path);
-    if (p) layer = p.name;
+    if (p) layer = p.name.replace(/\s+-\s+/g, " ").trim();
   }
-  $("#backend-label").textContent = `${what} · ${layer}`;
+  const label = $("#backend-label");
+  label.textContent = `${what} · ${layer}`;
+  label.title = build ? `${build.repo || what} · ${short(build.commit)}` : "";
 }
 
 // The host the window runs on (`linux`, `macos`, `windows`), from get_state.
@@ -131,7 +136,7 @@ function offerRunners(platform) {
   for (const opt of $$('[data-path="runner.kind"] option')) {
     if ((opt.value === "native") !== windows) opt.remove();
   }
-  if (windows) $("#runner-title").textContent = "Windows";
+  if (windows) $("#subtab-compat-runner").textContent = "Windows";
 }
 
 async function refreshTitle() {
@@ -152,60 +157,32 @@ async function refreshTitle() {
   }
 }
 
-// -- the Jogo tab's two steps: the folder, then its executable -------------------------------
+// -- the Jogo tab's step: the game folder (gta6.exe is found in it by the launcher) -------------
 
 let exeRun = 0;
 
-// Fills step 2 with the .exe files of the folder of step 1 (MicrosoftGame.config's own
-// first). The select starts empty: game.exe stays unset, so the launcher keeps following the
-// config, until one is picked; a pick outside the list (Outro .exe…) is kept as an option too.
-const TITLE_EXE = /(^|\/)(gta6|game_scarlett_master)\.exe$/i;
-
 async function refreshExes() {
   const dir = $('[data-path="game.dir"]').value.trim();
-  const sel = $("#game-exe");
-  const current = sel.value || getPath(config, "game.exe") || "";
   const run = ++exeRun;
-  const step = $("#step-exe");
-  let exes = [];
   let info = null;
   let error = null;
   if (dir) {
     try {
-      [info, exes] = await Promise.all([invoke("game_info", { dir }), invoke("game_executables", { dir })]);
+      info = await invoke("game_info", { dir });
     } catch (e) {
       error = String(e);
     }
   }
   if (run !== exeRun) return; // the folder changed again meanwhile
   const ready = Boolean(dir) && !error;
-  step.classList.toggle("locked", !ready);
-  sel.disabled = !ready;
   $("#step-dir").classList.toggle("done", ready);
-
   const dirInfo = $("#game-dir-info");
   dirInfo.classList.toggle("missing", Boolean(error));
   if (error) plain("#game-dir-info", error);
   else if (info) plain("#game-dir-info", [info.display_name, info.identity, info.version].filter(Boolean).join(" · ") || "");
   else plain("#game-dir-info", "");
-
-  const named = (info && info.executables) || [];
-  const fromConfig = (e) => named.some((n) => n.replace(/\\/g, "/").toLowerCase() === e.toLowerCase());
-  sel.replaceChildren(new Option("", ""));
-  for (const e of exes) sel.append(new Option(fromConfig(e) ? `${e} · MicrosoftGame.config` : e, e));
-  // The executable is one of the folder's: one outside it (a document-portal copy from the
-  // old Outro .exe… dialog) is dropped, and with none chosen the title's own is taken by name
-  // (gta6.exe; gamedir::TITLE_EXES), the scan having found it inside the game folder.
-  let value = exes.includes(current) ? current : "";
-  if (!value && ready) value = exes.find((e) => TITLE_EXE.test(e)) || "";
-  sel.value = value;
-  if (ready && value !== current) sel.dispatchEvent(new Event("change"));
-
-  if (!dir) say("#game-exe-info", "game.exeLocked");
-  else if (error) plain("#game-exe-info", "");
-  else if (exes.length) say("#game-exe-info", "game.exeFound", { n: exes.length });
-  else say("#game-exe-info", "game.exeNone");
   showStepsSummary(ready, info);
+  if (ready) verifyGame();
 }
 
 // -- the game's files against the known SHA-256 (integrity.rs) -----------------------------
@@ -220,7 +197,7 @@ async function verifyGame() {
   const form = readForm();
   const run = ++verifyRun;
   box.classList.remove("ok", "missing");
-  if (!form.game.verify || !form.game.dir) return plain("#game-verify", "");
+  if (!form.game.dir) return plain("#game-verify", "");
   say("#game-verify", "game.verifying");
   try {
     const v = await invoke("verify_game", { config: form });
@@ -272,12 +249,9 @@ function selectTab(name) {
   // (on a 1280x800 Steam Deck the full hero took a third of the window on every tab).
   $(".hero").classList.toggle("compact", name !== "game");
   if (name === "compat" && (!lastRuntimes || lastRuntimes.offline)) loadRuntimes();
+  if (name === "compat" && !$("#settings-graphics").hidden) showVictoryMenu();
   // Opening Verificação runs the checks (not again while they run).
   if (name === "doctor" && !$("#doctor").disabled) $("#doctor").click();
-  if (name === "status" && !statusLoaded) {
-    statusLoaded = true;
-    $("#status-refresh").click();
-  }
 }
 
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
@@ -386,15 +360,14 @@ async function findGames() {
   list.hidden = false;
 }
 
-// The two steps as one line once the folder is valid: the game, its version and the executable.
+// The step as one line once the folder is valid: the game and its version.
 // They fold the first time the folder is found valid (at start, or after choosing one); the
 // player can open them again with Alterar.
 let stepsFolded = false;
 function showStepsSummary(ready, info) {
   const steps = $("#game-steps");
-  const exe = $("#game-exe").value || t("game.exeDefault");
   const what = info ? [info.display_name, info.version].filter(Boolean).join(" ") : "";
-  plain("#game-steps-summary", ready ? [what, exe].filter(Boolean).join(" · ") : t("game.stepsTodo"));
+  plain("#game-steps-summary", ready ? what || "gta6.exe" : t("game.stepsTodo"));
   if (!ready) {
     steps.open = true;
     stepsFolded = false;
@@ -566,6 +539,7 @@ function goTo(tab, sel) {
   selectTab(tab);
   const target = sel && $(sel);
   if (target) {
+    openSubpanels(target);
     target.scrollIntoView({ block: "center" });
     (target.querySelector("input, select, button, [tabindex]") || target).focus({ preventScroll: true });
   }
@@ -593,8 +567,8 @@ const CHECK_ACTION = {
     },
     go: async () => {
       const d = defaultBuild();
-      if (d && !config.backend.exe) return installRuntime(d.r.backend, null, false, d.c.file);
-      goTo("compat", "#backend-build");
+      if (d && !config.backend.exe) return installRuntime(d.r.backend, d.c.file);
+      goTo("compat", "#build-detail");
     },
   },
   game: { key: "check.doGame", go: () => goTo("game", "#step-dir") },
@@ -762,9 +736,9 @@ async function exportReport() {
   say("#report-status", "report.done", { path: w.path, n: w.files.length, mb: (w.bytes / 1048576).toFixed(1) });
 }
 
-// -- status (PortWatch VI) --------------------------------------------------------------------
+// -- shared helpers --------------------------------------------------------------------------
 
-const BACKEND_NAME = { victory: "VIctory", xcl: "XCL", scarlett: "ScarlettPort" };
+const BACKEND_NAME = { victory: "VIctory-NVIDIA", xcl: "XCL", scarlett: "ScarlettPort" };
 // The default build: ScarlettPort from SixLauncher's fork (scarlett::DEFAULT_REPO), which the
 // builder builds on every run. It leads the build list, marked Padrão.
 const DEFAULT_REPO = "sixlauncher/scarlettport";
@@ -784,307 +758,6 @@ function el(tag, cls, text) {
   return e;
 }
 
-const SVG = "http://www.w3.org/2000/svg";
-
-function svgEl(tag, attrs = {}) {
-  const e = document.createElementNS(SVG, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  return e;
-}
-
-const pct = (v) => (Math.round(v * 10) / 10).toLocaleString(I18N.locale());
-let milestones = [];
-// The steps come from the core with Portuguese labels; ours are by key.
-const msLabel = (key) => {
-  const own = t(`ms.${key}`);
-  return own !== `ms.${key}` ? own : (milestones.find((m) => m[0] === key) || [key, key])[1];
-};
-
-function lockIcon() {
-  const s = svgEl("svg", { viewBox: "0 0 16 16", class: "lock", "aria-hidden": "true" });
-  s.append(svgEl("path", { d: "M4.5 7V5a3.5 3.5 0 0 1 7 0v2h.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h.5Zm1.6 0h3.8V5a1.9 1.9 0 0 0-3.8 0v2Z" }));
-  return s;
-}
-
-function countUp(node, to) {
-  const start = performance.now();
-  const step = (now) => {
-    // A frame's timestamp can be a little earlier than start: clamp, or the first frame shows
-    // a negative number ("-2%").
-    const t = Math.min(1, Math.max(0, (now - start) / 900));
-    const v = to * (1 - Math.pow(1 - t, 3));
-    node.textContent = t < 1 ? String(Math.round(v)) : pct(to);
-    if (t < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
-
-// The headline card, after PortWatch VI's own: the leader's score, four numbers, the
-// whole scale as one bar with the best efforts above it, and the leader's score by day.
-function showOverall(report) {
-  const o = report.overall;
-  milestones = o.milestones;
-  const byId = new Map(report.efforts.map((e) => [e.id, e]));
-  const leader = o.leader ? byId.get(o.leader) : null;
-
-  countUp($("#ov-score"), o.score);
-  const line = $("#ov-leader");
-  line.replaceChildren();
-  if (leader) {
-    line.append(`${t("ov.leader")} `, el("b", null, leader.name), " ");
-    if (leader.repo) line.append(`${t("ov.leaderOf", { owner: leader.repo.split("/")[0] })} `);
-    else if (leader.based_on.length) {
-      const priv = el("span", "ov-private");
-      priv.append(lockIcon(), `${t("ov.privateBased")} `, el("b", null, leader.based_on.join(", ")));
-      line.append(priv, t("ov.sep"));
-    }
-    line.append(leader.reached === "groundwork" ? t("ov.groundwork") : t("ov.reached", { stage: msLabel(leader.reached) }));
-  } else line.textContent = t("ov.none");
-
-  $("#ov-stage").textContent = msLabel(o.furthest);
-  $("#ov-top3").textContent = `${pct(o.top3)}%`;
-  $("#ov-boot").textContent = `${o.booted} / ${o.tracked}`;
-  $("#ov-count").textContent = String(o.tracked);
-
-  const furthest = milestones.findIndex((m) => m[0] === o.furthest);
-  const ticks = $("#mega-ticks");
-  ticks.replaceChildren();
-  for (const m of milestones.slice(1, -1)) {
-    const i = el("i");
-    i.style.left = `${m[2]}%`;
-    ticks.append(i);
-  }
-  const labels = $("#mega-labels");
-  labels.replaceChildren();
-  milestones.forEach((m, i) => {
-    const cls = i <= furthest ? "is-reached" : i === furthest + 1 ? "is-next" : "";
-    const label = el("div", `mega-label ${cls}`);
-    label.style.left = `${m[2]}%`;
-    label.append(el("b", null, `${m[2]}%`), el("span", "dot"), msLabel(m[0]));
-    labels.append(label);
-  });
-  labels.append(el("p", "mega-zone", t("ov.tracks")));
-
-  const fill = $("#mega-fill");
-  fill.style.setProperty("--p", "0%");
-  requestAnimationFrame(() => requestAnimationFrame(() => fill.style.setProperty("--p", `${o.score}%`)));
-
-  const draw = () => {
-    drawMarkers(o.top, o.leader);
-    layoutLabels();
-  };
-  draw();
-  document.fonts?.ready.then(draw);
-  showHistory(o.history);
-}
-
-// Markers sit in one row above the bar, spread so they never overlap, with a curved
-// line down to each effort's true place. Initials stand in for avatars: the launcher
-// loads nothing from other sites.
-function drawMarkers(top, leaderId) {
-  const box = $("#mega-markers");
-  const W = box.clientWidth;
-  const H = box.clientHeight;
-  if (!W) return;
-  const GAP = 42;
-  const items = top.map((m) => ({ m, x: (m.score / 100) * W })).sort((a, b) => a.x - b.x);
-  items.forEach((it, i) => { it.a = i ? Math.max(it.x, items[i - 1].a + GAP) : it.x; });
-  const shift = items.reduce((s, it) => s + (it.x - it.a), 0) / Math.max(1, items.length);
-  items.forEach((it, i) => {
-    it.a += shift;
-    it.a = Math.max(18, i ? Math.max(it.a, items[i - 1].a + GAP) : it.a);
-  });
-  const overflow = items.length ? items[items.length - 1].a - (W - 18) : 0;
-  if (overflow > 0) items.forEach((it) => { it.a -= overflow; });
-
-  box.replaceChildren();
-  const svg = svgEl("svg", { width: W, height: H, class: "mk-lines", "aria-hidden": "true" });
-  const y0 = H - 34;
-  for (const it of items) {
-    const lead = it.m.id === leaderId;
-    const kind = lead ? "lead" : it.m.private ? "priv" : "pub";
-    const path = svgEl("path", { d: `M${it.a} ${y0} C ${it.a} ${y0 + 16}, ${it.x} ${H - 16}, ${it.x} ${H}`, class: `mk-line ${kind}` });
-    svg.append(path, svgEl("circle", { cx: it.x, cy: H - 1, r: 3, class: `mk-dot ${kind}` }));
-  }
-  box.append(svg);
-  items.forEach((it, i) => {
-    const lead = it.m.id === leaderId;
-    const mk = el("span", `marker${lead ? " is-leader" : ""}${it.m.private ? " is-private" : ""}`);
-    mk.style.left = `${it.a}px`;
-    mk.style.setProperty("--i", i);
-    mk.title = `${it.m.name} · ${pct(it.m.score)}%`;
-    mk.append(el("span", "mk-name", `${it.m.name} · ${pct(it.m.score)}%`));
-    const face = el("span", "mk-face");
-    face.append(avatarFace(it.m.id, it.m.name, "mk-initials"));
-    if (it.m.private) {
-      const badge = el("span", "mk-lock");
-      badge.append(lockIcon());
-      face.append(badge);
-    }
-    mk.append(face);
-    box.append(mk);
-  });
-}
-
-// The step names sit under their ticks. When neighbours would touch, they are dealt into
-// the fewest rows that keep each row clear (1-2-1-2, then 1-2-3…), so each row reads left to right.
-function layoutLabels() {
-  const box = $("#mega-labels");
-  const labels = [...box.querySelectorAll(".mega-label")];
-  if (!labels.length || !box.clientWidth) return;
-  for (const l of labels) l.style.top = "0px";
-  const span = (e) => {
-    const r = e.getBoundingClientRect();
-    return [r.left, r.right];
-  };
-  const spans = labels.map(span);
-  const zone = box.querySelector(".mega-zone");
-  const zoneSpan = zone && zone.getClientRects().length ? span(zone) : null;
-  const last = labels.length - 1;
-  const clear = (a, b) => a[1] + 10 <= b[0] || b[1] + 10 <= a[0];
-  const fits = (rows) =>
-    spans.every((a, i) => (i % rows || i === last || !zoneSpan || clear(a, zoneSpan)) && spans.every((b, j) => j <= i || (j - i) % rows || clear(a, b)));
-  let rows = 1;
-  while (rows < labels.length && !fits(rows)) rows++;
-  const h = Math.max(...labels.map((l) => l.offsetHeight));
-  labels.forEach((l, i) => {
-    if (i !== last) l.style.top = `${(i % rows) * (h + 4)}px`;
-  });
-  box.style.height = `${rows * (h + 4)}px`;
-}
-
-function showHistory(history) {
-  const box = $("#ov-history");
-  box.hidden = history.length < 2;
-  if (box.hidden) return;
-  const W = 1000, H = 70;
-  const max = Math.max(30, ...history.map((p) => p.score)) * 1.1;
-  const x = (i) => (i / (history.length - 1)) * W;
-  const y = (v) => H - (v / max) * (H - 6) - 3;
-  const d = history.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.score).toFixed(1)}`).join(" ");
-  $("#ov-line").setAttribute("d", d);
-  $("#ov-area").setAttribute("d", `${d} L${W} ${H} L0 ${H} Z`);
-}
-
-window.addEventListener("resize", () => {
-  if (lastReport && !$("#tab-status").hidden) {
-    drawMarkers(lastReport.overall.top, lastReport.overall.leader);
-    layoutLabels();
-  }
-});
-
-let lastReport = null;
-
-// Pictures by effort id, as data: URLs from the Rust side (it downloads and caches them).
-const avatars = new Map();
-
-function initials(name) {
-  return name.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase() || "?";
-}
-
-// The effort's picture when we have it, its initials until then (or for good).
-function avatarFace(id, name, cls) {
-  const face = el("span", cls);
-  face.dataset.avatar = id;
-  face.dataset.initials = initials(name);
-  paintFace(face);
-  return face;
-}
-
-function paintFace(face) {
-  const src = avatars.get(face.dataset.avatar);
-  if (src) {
-    const img = el("img");
-    img.alt = "";
-    img.src = src;
-    face.replaceChildren(img);
-    face.classList.add("has-img");
-  } else face.textContent = face.dataset.initials;
-}
-
-async function loadAvatars(report) {
-  const wanted = report.efforts.filter((e) => e.avatar_url && !avatars.has(e.id)).map((e) => ({ id: e.id, url: e.avatar_url }));
-  if (!wanted.length) return;
-  const got = await invoke("portwatch_avatars", { wanted });
-  for (const [id, src] of Object.entries(got)) avatars.set(id, src);
-  for (const face of $$("[data-avatar]")) paintFace(face);
-}
-
-// The core names an effort's furthest step in Portuguese (status.rs, Milestones::stage).
-const STAGE_KEY = { Story: "story", "Jogável": "playable", "No mundo": "world", Menus: "menu", Inicia: "boots", "Carrega o executável": "loads" };
-const stageLabel = (stage) => (STAGE_KEY[stage] ? msLabel(STAGE_KEY[stage]) : stage);
-
-function showEfforts(report) {
-  lastReport = report;
-  showOverall(report);
-  loadAvatars(report).catch(() => {});
-  const box = $("#efforts");
-  box.replaceChildren();
-  const when = report.updated ? new Date(report.updated).toLocaleString(I18N.locale()) : "?";
-  if (report.stale) say("#status-info", "status.stale", { when, reason: report.stale });
-  else say("#status-info", "status.updated", { when });
-  let rank = 0;
-  for (const e of report.efforts) {
-    const watch = e.tier === "watchlist";
-    const card = el("article", `effort${e.backend ? " ours" : ""}${watch ? " watch" : ""}`);
-    card.append(el("span", "rank", watch ? "–" : String(++rank)));
-    const body = el("div", "effort-body");
-    const head = el("header");
-    const title = el("div", "effort-title");
-    const who = el("div", "who");
-    const names = el("div");
-    const h3 = el("h3", null, e.name);
-    if (e.private) h3.append(lockIcon());
-    names.append(h3);
-    names.append(el("p", "repo", e.repo ? `github.com/${e.repo}` : e.based_on.length ? t("effort.privateBased", { names: e.based_on.join(", ") }) : t("effort.closed")));
-    who.append(avatarFace(e.id, e.name, "e-avatar"), names);
-    title.append(who);
-    const chips = el("div", "chips");
-    if (e.backend) chips.append(el("span", "pill violet", t("effort.backend", { name: BACKEND_NAME[e.backend] })));
-    if (e.partial) chips.append(el("span", "pill warn", t("effort.partial", { stage: stageLabel(e.stage) })));
-    if (e.gta.fps > 0) chips.append(el("span", "pill gold", `~${e.gta.fps} fps`));
-    if (watch) chips.append(el("span", "pill", t("effort.watch")));
-    if (chips.childElementCount) title.append(chips);
-    const score = el("div", "e-score");
-    const big = el("b", null, pct(e.score));
-    big.append(el("small", null, "%"));
-    score.append(big, el("span", null, msLabel(e.reached)));
-    head.append(title, score);
-    body.append(head, effortBar(e));
-    const lists = el("div", "lists");
-    for (const [list, cls] of [[e.highlights, "good"], [e.blockers, "bad"]]) {
-      if (!list.length) continue;
-      const ul = el("ul", cls);
-      for (const item of list) ul.append(el("li", null, item));
-      lists.append(ul);
-    }
-    if (lists.childElementCount) body.append(lists);
-    card.append(body);
-    box.append(card);
-  }
-}
-
-// Each effort on the same scale as the headline bar: one gradient revealed up to its
-// score, ticks at every step, and the steps it reached named below.
-function effortBar(e) {
-  const wrap = el("div", "e-bar");
-  const track = el("div", "bar-track");
-  const fill = el("div", "bar-fill");
-  fill.style.setProperty("--p", `${e.score}%`);
-  const ticks = el("div", "bar-ticks");
-  for (const m of milestones.slice(1, -1)) {
-    const i = el("i");
-    i.style.left = `${m[2]}%`;
-    ticks.append(i);
-  }
-  track.append(fill, ticks);
-  const reached = milestones.findIndex((m) => m[0] === e.reached);
-  const legend = el("div", "legend");
-  milestones.slice(0, Math.max(1, reached + 1)).forEach((m) => legend.append(el("span", "hit", msLabel(m[0]))));
-  wrap.append(track, legend);
-  return wrap;
-}
-
 // -- runtime updates ---------------------------------------------------------------------------
 
 const short = (c) => (c ? c.slice(0, 10) : "—");
@@ -1101,112 +774,183 @@ function sourceLine(a) {
 
 let lastRuntimes = null;
 
-// The Backend list: every build SixLauncher Builder published (runtimes.json), best first, as
-// "project · family · score". Picking one installs it if needed and makes it the backend;
-// "your own executable" leaves the path below as it is. Under it, #build-detail shows the
-// picked build: VirusTotal, size, an update of the same project, the builds it replaced.
-const CUSTOM_BUILD = "custom";
-
-const pctOf = (score) =>
-  score != null ? `${score.toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: 1 })}%` : "";
-
-// The build of a backend in use: same project as the installed one (an older commit of it is
-// still that build, with an update), or the same commit for a manifest without repositories.
-function inUseChoice(r) {
-  const repo = r.source && r.source.repo;
-  return (r.choices || []).find((c) => (repo && c.repo === repo) || c.commit === r.installed);
-}
-
-// The value ("backend|file", or CUSTOM_BUILD) of the card picked in the Backend grid.
-let buildValue = CUSTOM_BUILD;
-
-function buildCard(value, name, lines, pills, title) {
-  const card = el("button", "build-card");
-  card.type = "button";
-  card.setAttribute("role", "radio");
-  card.dataset.value = value;
-  if (title) card.title = title;
-  card.append(el("span", "build-card-name", name));
-  for (const line of lines.filter(Boolean)) card.append(el("span", "build-card-meta", line));
-  const row = el("span", "build-card-pills");
-  for (const p of pills.filter(Boolean)) row.append(el("span", `pill ${p.cls || ""}`, p.text));
-  if (row.childElementCount) card.append(row);
-  return card;
-}
-
-function markBuild(value) {
-  buildValue = value;
-  const cards = $$("#backend-build .build-card");
-  const current = cards.find((c) => c.dataset.value === value) || cards[cards.length - 1];
-  for (const c of cards) {
-    const on = c === current;
-    c.setAttribute("aria-checked", String(on));
-    c.tabIndex = on ? 0 : -1; // one tab stop for the group; the arrows move inside it
-  }
-}
-
+// The build of the backend for this PC's card (the backend follows the card, config.rs): shown,
+// and installed or updated by itself; a build the builder's VirusTotal scan flagged never is.
+const OWN_REPO = { victory: "victory-nvidia", scarlett: "scarlettport" };
+let autoInstalling = false;
+// Builds whose automatic install failed this session: not tried again at every redraw.
+const autoTried = new Set();
 function showBuilds(rt) {
-  const grid = $("#backend-build");
+  const box = $("#build-detail");
+  box.replaceChildren();
   const kind = $('[data-path="backend.kind"]').value;
-  const exe = $('[data-path="backend.exe"]').value.trim();
-  grid.replaceChildren();
-  let selected = CUSTOM_BUILD;
-  const all = [];
-  for (const r of rt ? rt.backends : []) for (const c of r.choices || []) all.push({ r, c });
-  all.sort((a, b) => isDefault(b.r, b.c) - isDefault(a.r, a.c) || (b.c.score ?? -1) - (a.c.score ?? -1));
-  for (const { r, c } of all) {
-    const mine = r.exe && inUseChoice(r) === c;
-    const tag = mine
-      ? r.installed === c.commit
-        ? { cls: "ok", text: t("runtimes.installedPill") }
-        : { cls: "gold", text: t("compat.updatePill") }
-      : null;
-    const scan = c.virustotal && c.virustotal.verdict;
-    const vt = scan ? { cls: SCAN_PILL[scan] ?? "warn", text: SCAN_KEYS.includes(scan) ? t(`scan.${scan}`) : scan } : null;
-    const value = `${r.backend}|${c.file}`;
-    grid.append(
-      buildCard(value, c.effort || c.repo || short(c.commit), [c.repo, short(c.commit)],
-        [{ cls: "violet", text: BACKEND_NAME[r.backend] }, isDefault(r, c) && { cls: "ok", text: t("compat.defaultPill") },
-          c.score != null && { text: pctOf(c.score) }, tag, vt],
-        sourceLine(c)),
-    );
-    if (mine && r.backend === kind && r.exe === exe) selected = value;
+  const r = rt && rt.backends.find((b) => b.backend === kind);
+  const cs = (r && r.choices) || [];
+  const c = cs.find((x) => (x.repo || "").toLowerCase().includes(OWN_REPO[kind] || "~")) || cs[0];
+  const head = el("div", "build-head");
+  const what = el("div");
+  what.append(el("div", "build-name", BACKEND_NAME[kind] || kind));
+  if (c) what.append(el("div", "status", [c.repo ? `github.com/${c.repo}` : null, short(c.commit), `${mbOf(c.size)} MB`].filter(Boolean).join(" · ")));
+  head.append(what);
+  const current = r && c && r.exe && r.installed === c.commit;
+  if (current) head.append(el("span", "pill ok", t("runtimes.inUse")));
+  box.append(head);
+  if (c && c.virustotal) box.append(scanLine(c.virustotal));
+  const flagged = c && c.virustotal && c.virustotal.verdict === "flagged";
+  if (c && !current && !flagged && !autoInstalling && !autoTried.has(c.file)) {
+    autoInstalling = true;
+    autoTried.add(c.file);
+    installRuntime(kind, c.file)
+      .then(() => autoTried.delete(c.file))
+      .catch((e) => showBanner(String(e), false))
+      .finally(() => (autoInstalling = false));
   }
-  if (!all.length) grid.append(el("div", "build-empty status", t(rt ? "compat.noBuilds" : "compat.loadingBuilds")));
-  grid.append(buildCard(CUSTOM_BUILD, t("compat.customBuild", { name: BACKEND_NAME[kind] }), [], [], ""));
-  markBuild(selected);
-  showBuildDetail(rt);
 }
 
 const mbOf = (bytes) => (bytes / 1048576).toLocaleString(I18N.locale(), { maximumFractionDigits: 1 });
 
-function picked(rt) {
-  const [backend, file] = buildValue.split("|");
-  const r = rt && file ? rt.backends.find((b) => b.backend === backend) : null;
-  const c = r && (r.choices || []).find((x) => x.file === file);
-  return r && c ? { r, c } : null;
-}
-
-// Picking a card: mark it, then install or switch to it; the whole grid waits meanwhile.
-// Choosing a card (click, Enter, Space, the arrows or a gamepad's d-pad) only selects it and
-// shows its detail; installing or switching is the explicit button there, so moving through
-// the list never downloads anything.
-function chooseBuild(card) {
-  if (!card || card.dataset.value === buildValue) return;
-  markBuild(card.dataset.value);
-  card.focus();
-  showBuildDetail(lastRuntimes);
-}
-
-// Compatibilidade's own sub-tabs (Builds, VirusTotal, Avançado).
-function selectSubtab(name, focus = false) {
-  for (const b of $$(".subtabs [role=tab]")) {
+// Configurações' sub-tabs, in two groups: `settings` (Gráficos, Compatibilidade) and, inside
+// Compatibilidade, `compat` (Backend, Wine / Proton, GPU, Console, Overlay). A panel's id is
+// `<group>-<name>`.
+function selectSubtab(group, name, focus = false) {
+  for (const b of $$(`.subtabs[data-group="${group}"] [role=tab]`)) {
     const on = b.dataset.subtab === name;
     b.setAttribute("aria-selected", String(on));
     b.tabIndex = on ? 0 : -1;
     if (on && focus) b.focus();
   }
-  for (const p of $$(".subpanel")) p.hidden = p.id !== `compat-${name}`;
+  for (const p of $$(`.subpanel[data-group="${group}"]`)) p.hidden = p.id !== `${group}-${name}`;
+  if (group === "settings" && name === "graphics") showVictoryMenu();
+}
+
+// The sub-tabs a panel sits in, opened (for goTo to reach what it points at).
+function openSubpanels(target) {
+  for (let p = target.closest(".subpanel"); p; p = p.parentElement.closest(".subpanel")) {
+    const [group, ...rest] = p.id.split("-");
+    selectSubtab(group, rest.join("-"));
+  }
+}
+
+// VIctory-NVIDIA's F1 menu (victory_menu.rs): one field per setting, saved as it changes. Its
+// CONSOLE and GPU are Compatibilidade's Console and GPU sub-tabs, not shown here.
+// The Gráficos tab last shown (kept when the list is drawn again).
+let gfxTab = null;
+// KEY BINDINGS opens a page of its own inside the game, nothing to set here.
+// FULLSCREEN is the game window's mode above the list (Janela do jogo), kept in step with it.
+const MENU_ELSEWHERE = ["VICTORY_MENU_CONSOLE", "VICTORY_ADAPTER", "VICTORY_MENU_KEY_BINDINGS", "VICTORY_FULLSCREEN"];
+// The settings by kind, in this order; `fold`: closed until opened (the performance switches).
+// A setting a newer VIctory-NVIDIA adds lands in the last group.
+const MENU_GROUPS = [
+  { key: "gfx.picture", vars: ["VICTORY_MENU_DLSS", "VICTORY_DLSS_PRESET", "VICTORY_MENU_RES", "VICTORY_MENU_S_RES", "VICTORY_FULLSCREEN"] },
+  { key: "gfx.frames", vars: ["VICTORY_MENU_FPS", "VICTORY_MENU_FRAMEGEN", "VICTORY_MENU_FG_TYPE", "VICTORY_MOVIE_GATE", "VICTORY_MFG_UNLOCKER", "VICTORY_FORCE_MFG_RTX40"] },
+  { key: "gfx.light", vars: ["VICTORY_AMBIENT", "VICTORY_SHADOW_LIFT", "VICTORY_PROBE_NEUTRAL", "VICTORY_AMBIENT_SPECULAR", "VICTORY_AMBIENT_AIR", "VICTORY_WATER_LIGHT", "VICTORY_BVH_BUILDER", "VICTORY_LEAVE_OUT"] },
+  { key: "gfx.screen", vars: ["VICTORY_FPS_LINE", "VICTORY_PANEL", "VICTORY_ADVISOR"] },
+  { key: "gfx.controls", vars: ["VICTORY_CONTROLS", "VICTORY_MNK", "VICTORY_MOUSE_CAPTURE", "VICTORY_VEHICLE_AUTO_CENTER", "VICTORY_IME_ENGLISH"] },
+  { key: "gfx.advanced", fold: true, vars: null },
+];
+async function showVictoryMenu() {
+  const box = $("#victory-menu");
+  let menu;
+  try {
+    menu = await invoke("victory_menu", { config: readForm() });
+  } catch (e) {
+    box.textContent = String(e);
+    return;
+  }
+  box.replaceChildren();
+  // As NVIDIA's app lays out a game's settings: one list, a row per setting (its name on the
+  // left, its value on the right), a heading per kind; what the picked row does in a panel
+  // beside it.
+  box.className = "gfx";
+  const shown = menu.settings.filter((x) => !MENU_ELSEWHERE.includes(x.var));
+  const placed = new Set(MENU_GROUPS.flatMap((g) => g.vars || []));
+  const groups = MENU_GROUPS.map((g) => ({
+    ...g,
+    items: g.vars ? g.vars.map((v) => shown.find((x) => x.var === v)).filter(Boolean) : shown.filter((x) => !placed.has(x.var)),
+  })).filter((g) => g.items.length);
+  if (!groups.some((g) => g.key === gfxTab)) gfxTab = groups[0] ? groups[0].key : null;
+  // A tab per kind of setting (the groups), the picked one's rows in the list and what the picked
+  // row does in the panel beside it.
+  const bar = el("div", "subtabs gfx-tabs");
+  bar.setAttribute("role", "tablist");
+  bar.setAttribute("aria-label", t("settings.graphics"));
+  const list = el("div", "gfx-list");
+  list.setAttribute("role", "tabpanel");
+  const info = el("aside", "gfx-info");
+  info.setAttribute("aria-live", "polite");
+  const tabs = groups.map((g) => {
+    const b = el("button", null, t(g.key));
+    b.type = "button";
+    b.setAttribute("role", "tab");
+    b.addEventListener("click", () => show(g.key, true));
+    bar.append(b);
+    return b;
+  });
+  const show = (key, focus = false) => {
+    gfxTab = key;
+    groups.forEach((g, i) => {
+      const on = g.key === key;
+      tabs[i].setAttribute("aria-selected", String(on));
+      tabs[i].tabIndex = on ? 0 : -1;
+      if (on && focus) tabs[i].focus();
+    });
+    const g = groups.find((x) => x.key === key);
+    const rows = g.items.map((s) => menuRow(s, menu.file, info, list));
+    list.replaceChildren(...rows);
+    if (rows[0]) pickRow(rows[0], info, list);
+  };
+  bar.addEventListener("keydown", (ev) => arrowNav(ev, tabs, ev.target, (b) => show(groups[tabs.indexOf(b)].key, true)));
+  const body = el("div", "gfx-body");
+  body.append(list, info);
+  box.append(bar, body);
+  if (gfxTab) show(gfxTab);
+}
+
+// Shows what `row`'s setting does in the panel, and marks the row.
+function pickRow(row, info, list) {
+  for (const r of list.querySelectorAll(".gfx-row.on")) r.classList.remove("on");
+  row.classList.add("on");
+  info.replaceChildren(el("h4", null, row.dataset.label), el("p", null, row.dataset.about));
+  if (row.dataset.live === "1") info.append(el("p", "pill", I18N.t("victoryMenu.live")));
+}
+
+// One row of the list: the setting's name and, on the right, its value; saved as it changes.
+function menuRow(s, file, info, list) {
+  const row = el("div", "gfx-row");
+  row.dataset.label = s.label;
+  row.dataset.about = s.about.join(" ");
+  row.dataset.live = s.live ? "1" : "";
+  const name = el("span", "gfx-name", s.label);
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", s.label);
+  for (const [value, shown] of s.values) {
+    const o = document.createElement("option");
+    o.value = value;
+    o.textContent = shown;
+    select.append(o);
+  }
+  // Not in the file: the start takes the first value.
+  select.value = s.current ?? s.values[0][0];
+  if (select.selectedIndex < 0) {
+    const o = document.createElement("option");
+    o.value = s.current;
+    o.textContent = s.current;
+    select.append(o);
+    select.value = s.current;
+  }
+  select.addEventListener("change", async () => {
+    try {
+      await invoke("victory_menu_set", { config: readForm(), var: s.var, value: select.value });
+      say("#victory-menu-status", "victoryMenu.saved", { file });
+    } catch (e) {
+      $("#victory-menu-status").textContent = String(e);
+    }
+  });
+  const pick = () => pickRow(row, info, list);
+  row.addEventListener("click", pick);
+  select.addEventListener("focus", pick);
+  row.append(name, select);
+  return row;
 }
 
 // Arrow keys inside a group with one tab stop (the sub-tabs, the build grid).
@@ -1221,17 +965,6 @@ function arrowNav(ev, items, current, go) {
   go(items[j]);
 }
 
-// The detail's action for the selected build: use it when this commit is installed,
-// otherwise download it. A failure puts the list back on the build actually in use.
-function buildAction(r, c, button) {
-  return guarded(button, () =>
-    (r.exe && r.installed === c.commit ? useRuntime(r.backend, r.exe) : installRuntime(r.backend, button, false, c.file)).catch((e) => {
-      showBuilds(lastRuntimes);
-      throw e;
-    }),
-  );
-}
-
 function scanLine(scan) {
   const line = el("div", null);
   const pill = el("span", `pill ${SCAN_PILL[scan.verdict] ?? "warn"}`, SCAN_KEYS.includes(scan.verdict) ? t(`scan.${scan.verdict}`) : scan.verdict);
@@ -1244,48 +977,6 @@ function scanLine(scan) {
   const flagged = scan.files.filter((f) => f.malicious > 0).map((f) => `${f.name}: ${f.malicious}/${f.engines}`);
   line.append(pill, " ", flagged.length ? flagged.join(", ") : scan.files.map((f) => `${f.name} ${f.malicious}/${f.engines}`).join(" · "));
   return line;
-}
-
-function showBuildDetail(rt) {
-  const box = $("#build-detail");
-  box.replaceChildren();
-  const p = picked(rt);
-  const kind = $('[data-path="backend.kind"]').value;
-  const r = p ? p.r : rt && rt.backends.find((b) => b.backend === kind);
-  if (!p) {
-    // Your own executable: nothing to show but what replaced builds of this family there are.
-    if (r && r.previous && r.previous.length) box.append(previousBuilds(r));
-    box.hidden = !box.childElementCount;
-    return;
-  }
-  const { c } = p;
-  box.hidden = false;
-  const head = el("div", "build-head");
-  const what = el("div");
-  what.append(el("div", "build-name", `${c.effort || c.repo} · ${BACKEND_NAME[r.backend]}${c.score != null ? ` · ${pctOf(c.score)}` : ""}`));
-  const where = [c.repo ? `github.com/${c.repo}` : null, short(c.commit), `${mbOf(c.size)} MB`];
-  what.append(el("div", "status", where.filter(Boolean).join(" · ")));
-  head.append(what);
-  const inUse = r.exe && r.installed === c.commit && $('[data-path="backend.exe"]').value.trim() === r.exe;
-  const sameProject = r.exe && inUseChoice(r) === c;
-  if (sameProject && r.installed !== c.commit) {
-    const b = el("button", "primary", t("runtimes.update"));
-    b.addEventListener("click", () => guarded(b, () => installRuntime(r.backend, b, false, c.file)));
-    head.append(b);
-  } else if (inUse) {
-    head.append(el("span", "pill ok", t("runtimes.inUse")));
-  } else {
-    const installed = r.exe && r.installed === c.commit;
-    const b = el("button", "primary", installed ? t("runtimes.use") : t("runtimes.install", { mb: mbOf(c.size) }));
-    b.addEventListener("click", () => buildAction(r, c, b));
-    head.append(b);
-  }
-  box.append(head);
-  if (sameProject && r.installed !== c.commit) {
-    box.append(el("div", "status", t("runtimes.installed", { build: sourceLine(r.source) || short(r.installed) })));
-  }
-  if (c.virustotal) box.append(scanLine(c.virustotal));
-  if (r.previous && r.previous.length) box.append(previousBuilds(r));
 }
 
 // The published builds could not be read: say so with the reason (address, network error),
@@ -1319,60 +1010,21 @@ function showRuntimes(rt) {
   if (rt.offline) offlineRuntimes(rt.offline);
   else if (rt.unpublished) say("#runtimes-info", "runtimes.unpublished", { url: rt.unpublished });
   else if ($("#runtimes-info .detail")) say("#runtimes-info", "runtimes.intro"); // a retry worked
-  const cands = $("#runtimes-candidates");
-  cands.replaceChildren();
-  for (const c of rt.candidates) cands.append(el("li", null, `${c.name} (${c.repo}): ${c.result}`));
-  $("#runtimes-why").hidden = rt.candidates.length === 0;
-}
-
-// A build's replacement time (seconds since the epoch, update.rs) in the window's language.
-const when = (secs) => new Date(secs * 1000).toLocaleString(I18N.locale(), { dateStyle: "short", timeStyle: "short" });
-
-function previousBuilds(r) {
-  const box = el("details", "previous");
-  box.append(el("summary", null, t("runtimes.previous", { n: r.previous.length })));
-  for (const p of r.previous) {
-    const row = el("div", "previous-row");
-    const what = sourceLine(p.source) || short(p.commit || p.id);
-    const text = el("span", null, p.replaced_at ? `${what} · ${t("runtimes.replacedAt", { date: when(p.replaced_at) })}` : what);
-    const b = el("button", "ghost", t("runtimes.rollback"));
-    b.addEventListener("click", () =>
-      guarded(b, async () => {
-        const exe = await invoke("runtime_rollback", { backend: r.backend, id: p.id });
-        await useRuntime(r.backend, exe);
-        say("#runtimes-info", "runtimes.rolledBack", { name: BACKEND_NAME[r.backend], build: what });
-      }),
-    );
-    row.append(text, b);
-    box.append(row);
-  }
-  return box;
 }
 
 function useRuntime(backend, exe) {
   $('[data-path="backend.kind"]').value = backend;
   $('[data-path="backend.exe"]').value = exe;
   refreshVisibility();
-  return save().then(() => $("#runtimes-check").click());
+  return save().then(() => loadRuntimes());
 }
 
-async function installRuntime(backend, button, force = false, file = null) {
+// Downloads and installs a build of `backend` (the builder's VirusTotal result is checked by the
+// core, which refuses a flagged build) and makes it the backend in use.
+async function installRuntime(backend, file = null) {
   say("#runtimes-info", "runtimes.downloading", { name: BACKEND_NAME[backend] });
-  const r = await invoke("install_runtime", { backend, force, file });
-  showVerdicts(r.verdicts);
-  if (r.blocked) {
-    say("#runtimes-info", "runtimes.notInstalled", { name: BACKEND_NAME[backend] });
-    showBanner(`${r.blocked}\n\n${t("runtimes.keptOld")}`, false);
-    const again = el("button", "danger", t("runtimes.installAnyway"));
-    confirmTwice(again, "runtimes.installAnywayConfirm", () => guarded(again, () => installRuntime(backend, again, true, file)));
-    if (button) button.replaceWith(again);
-    else $("#runtimes-info").after(again);
-    if (lastRuntimes) showBuilds(lastRuntimes);
-    return;
-  }
-  const vt = { k: r.checked ? "runtimes.vtChecked" : "runtimes.vtNone" };
-  say("#runtimes-info", "runtimes.installedAt", { name: BACKEND_NAME[backend], exe: r.exe, vt });
-  if (button) button.hidden = true;
+  const r = await invoke("install_runtime", { backend, file });
+  say("#runtimes-info", "runtimes.installedAt", { name: BACKEND_NAME[backend], exe: r.exe, vt: "VirusTotal: builder" });
   await useRuntime(backend, r.exe);
 }
 
@@ -1492,51 +1144,6 @@ async function installProton() {
   say("#proton-info", "proton.installed", { name: p.name });
 }
 
-// -- VirusTotal ----------------------------------------------------------------------------------
-
-const VT_PILL = { clean: "ok", flagged: "fail", unknown: "warn" };
-let lastVerdicts = null;
-let vtSaved = false;
-
-function showVerdicts(list) {
-  lastVerdicts = list;
-  const body = $("#vt tbody");
-  body.replaceChildren();
-  for (const v of list) {
-    const tr = el("tr");
-    const pill = el("span", `pill ${VT_PILL[v.state]}`, t(`vt.${v.state}`));
-    const tdS = el("td");
-    tdS.append(pill);
-    tr.append(tdS, el("td", "name", v.file));
-    let detail;
-    if (v.state === "unknown") detail = t("vt.unknownDetail");
-    else detail = t("vt.detail", { malicious: v.malicious, engines: v.engines, suspicious: v.suspicious, link: v.link });
-    const tdD = el("td", null, detail);
-    if (v.state === "unknown") {
-      const up = el("button", "ghost", t("vt.upload"));
-      up.title = t("vt.uploadTitle");
-      up.addEventListener("click", () =>
-        guarded(up, async () => {
-          await invoke("virustotal_upload", { config: readForm(), file: v.file });
-          up.replaceWith(el("span", "status", ` ${t("vt.uploaded")}`));
-        }),
-      );
-      tdD.append(" ", up);
-    }
-    tr.append(tdD);
-    body.append(tr);
-  }
-}
-
-function showVtKey(saved) {
-  vtSaved = saved;
-  $("#vt-key").value = "";
-  $("#vt-key").dataset.i18nAttr = `placeholder:${saved ? "vt.keySavedPh" : "vt.keyPh"}`;
-  $("#vt-key").placeholder = t(saved ? "vt.keySavedPh" : "vt.keyPh");
-  $("#vt-check").disabled = !saved;
-  say("#vt-info", saved ? "vt.infoSaved" : "vt.infoNone");
-}
-
 // -- GPU, MangoHud and GameMode ------------------------------------------------------------
 
 let lastHardware = null;
@@ -1601,9 +1208,6 @@ function relabel() {
   if (lastRuntimes) showRuntimes(lastRuntimes);
   showProtons(protonList);
   if (protonReleases) showReleases(protonReleases);
-  if (lastVerdicts) showVerdicts(lastVerdicts);
-  showVtKey(vtSaved);
-  if (lastReport) showEfforts(lastReport);
   if (lastHardware) showHardware(lastHardware);
 }
 
@@ -1826,22 +1430,7 @@ const NOTIFY_EVERY_MS = 60 * 60 * 1000;
 const NOTIFY_FIRST_MS = 30 * 1000;
 const notification = window.__TAURI__.notification;
 
-// ["A", "B", "C"] -> "A, B and C", in the player's language.
-function nameList(list) {
-  try {
-    return new Intl.ListFormat(I18N.locale(), { style: "long", type: "conjunction" }).format(list);
-  } catch {
-    return list.join(", ");
-  }
-}
-
 function describe(ev) {
-  if (ev.kind === "overtake") {
-    const vars = { name: ev.name, passed: nameList(ev.passed), score: pct(ev.score) };
-    return ev.leader
-      ? { title: t("notify.leaderTitle", vars), body: t("notify.leaderBody", vars) }
-      : { title: t("notify.overtakeTitle", vars), body: t("notify.overtakeBody", vars) };
-  }
   if (ev.kind === "runtime") {
     const vars = { name: BACKEND_NAME[ev.backend] || ev.backend, commit: ev.commit.slice(0, 7), repo: ev.repo || ev.effort || "?" };
     return { title: t("notify.runtimeTitle", vars), body: t("notify.runtimeBody", vars) };
@@ -1871,20 +1460,6 @@ async function pollNotifications() {
   }
 }
 
-function showNotifySettings(s = {}) {
-  for (const box of $$("[data-notify]")) box.checked = s[box.dataset.notify] !== false;
-}
-
-async function saveNotifySettings() {
-  const settings = Object.fromEntries($$("[data-notify]").map((b) => [b.dataset.notify, b.checked]));
-  try {
-    config.notifications = await invoke("notifications_set", { settings });
-    say("#notify-info", "notify.saved");
-  } catch (e) {
-    plain("#notify-info", String(e));
-    showNotifySettings(config.notifications);
-  }
-}
 
 async function init() {
   I18N.fillPicker($("#lang"));
@@ -1898,7 +1473,6 @@ async function init() {
   fillForm();
   refreshTitle();
   setRunning(state.running);
-  showVtKey(state.virustotal);
   say("#config-path", "config.path", { path: state.config_path });
   say("#log-path", "log.path", { path: state.log_file });
   showProtons(state.protons);
@@ -1924,16 +1498,12 @@ async function init() {
   for (const el of $$('select[data-path], input[data-kind="bool"]')) el.addEventListener("change", refreshVisibility);
   loadHardware();
   $('[data-path="game.dir"]').addEventListener("change", () => {
-    // Another folder: an executable picked for the old one would not be there.
-    $("#game-exe").value = "";
     setPath(config, "game.exe", null);
     refreshTitle();
     refreshExes();
   });
-  $('[data-path="game.exe"]').addEventListener("change", verifyGame);
   $("#find-games").addEventListener("click", () => guarded($("#find-games"), findGames));
   refreshExes();
-  $('[data-path="game.verify"]').addEventListener("change", verifyGame);
   $("#verify-zip").addEventListener("click", () => guarded($("#verify-zip"), verifyZip));
   $('[data-path="backend.exe"]').addEventListener("change", async (ev) => {
     const kind = await invoke("guess_backend", { exe: ev.target.value });
@@ -2010,57 +1580,41 @@ async function init() {
   $("#verbose-logs").checked = verboseOn(config);
   $("#verbose-logs").addEventListener("change", (ev) => guarded(ev.target, () => setVerbose(ev.target.checked)));
   $("#report-export").addEventListener("click", () => guarded($("#report-export"), exportReport));
-  $("#vt-save").addEventListener("click", () =>
-    guarded($("#vt-save"), async () => showVtKey(await invoke("virustotal_key", { key: $("#vt-key").value }))),
-  );
-  $("#vt-check").addEventListener("click", () =>
-    guarded($("#vt-check"), async () => {
-      say("#vt-info", "vt.checking");
-      const list = await invoke("virustotal_check", { config: readForm() });
-      showVerdicts(list);
-      const flagged = list.filter((v) => v.state === "flagged").length;
-      say("#vt-info", "vt.summary", { n: list.length, flagged });
-    }),
-  );
-  $("#runtimes-check").addEventListener("click", () =>
-    guarded($("#runtimes-check"), async () => showRuntimes(await invoke("runtime_status"))),
-  );
-  const grid = $("#backend-build");
-  grid.addEventListener("click", (ev) => chooseBuild(ev.target.closest(".build-card")));
-  grid.addEventListener("keydown", (ev) =>
-    arrowNav(ev, $$("#backend-build .build-card").filter((c) => !c.disabled), ev.target, chooseBuild),
-  );
-  for (const b of $$(".subtabs [role=tab]")) b.addEventListener("click", () => selectSubtab(b.dataset.subtab));
-  $(".subtabs").addEventListener("keydown", (ev) =>
-    arrowNav(ev, $$(".subtabs [role=tab]"), ev.target, (b) => selectSubtab(b.dataset.subtab, true)),
-  );
+  // The sticky top bar's height, for what sticks under it (Gráficos' description panel).
+  const nav = $(".nav");
+  const navHeight = () => document.documentElement.style.setProperty("--nav-h", `${nav.offsetHeight}px`);
+  new ResizeObserver(navHeight).observe(nav);
+  navHeight();
+  for (const bar of $$(".subtabs")) {
+    const group = bar.dataset.group;
+    const tabsOf = () => $$(`.subtabs[data-group="${group}"] [role=tab]`).filter((b) => !b.hidden);
+    for (const b of tabsOf()) b.addEventListener("click", () => selectSubtab(group, b.dataset.subtab));
+    bar.addEventListener("keydown", (ev) => arrowNav(ev, tabsOf(), ev.target, (b) => selectSubtab(group, b.dataset.subtab, true)));
+  }
+  // Janela do jogo's borderless mode is VIctory-NVIDIA's FULLSCREEN (NO BORDER) too: written to its
+  // F1 file as well, so the two never disagree.
+  $('[data-path="scarlett.window_mode"]').addEventListener("change", (ev) => {
+    if ($('[data-path="backend.kind"]').value !== "victory") return;
+    const value = ev.target.value === "borderless" ? "1" : "";
+    invoke("victory_menu_set", { config: readForm(), var: "VICTORY_FULLSCREEN", value }).catch((e) => console.warn("fullscreen:", e));
+  });
+  // Console simulado is VIctory-NVIDIA's CONSOLE too: one setting, written to its F1 file as well.
+  $('[data-path="backend.console"]').addEventListener("change", (ev) => {
+    if ($('[data-path="backend.kind"]').value !== "victory") return;
+    invoke("victory_menu_set", { config: readForm(), var: "VICTORY_MENU_CONSOLE", value: ev.target.value }).catch((e) => console.warn("console:", e));
+  });
   // The Backend list comes from the builder: load it once at start, without blocking.
   showBuilds(null);
   loadRuntimes();
-  showNotifySettings(config.notifications);
-  for (const box of $$("[data-notify]")) box.addEventListener("change", saveNotifySettings);
-  $("#notify-test").addEventListener("click", () =>
-    guarded($("#notify-test"), async () => {
-      if (!(await notifyAllowed())) return say("#notify-info", "notify.denied");
-      notification.sendNotification({ title: t("notify.testTitle"), body: t("notify.testBody") });
-      say("#notify-info", "notify.testSent");
-    }),
-  );
-  $("#status-refresh").addEventListener("click", () =>
-    guarded($("#status-refresh"), async () => {
-      say("#status-info", "status.loading");
-      showEfforts(await invoke("portwatch_status"));
-    }),
-  );
 
   // Console-style shortcuts, shown in the footer.
-  const tabs = ["game", "compat", "doctor", "log", "status"];
+  const tabs = ["game", "compat", "doctor", "log"];
   document.addEventListener("keydown", (ev) => {
     if (!ev.ctrlKey || ev.altKey || ev.metaKey) return;
     if (ev.key === "Enter" && !$("#play").hidden) $("#play").click();
     else if (ev.key.toLowerCase() === "d") {
       selectTab("doctor"); // which runs the checks
-    } else if (ev.key >= "1" && ev.key <= "5") selectTab(tabs[Number(ev.key) - 1]);
+    } else if (ev.key >= "1" && ev.key <= "4") selectTab(tabs[Number(ev.key) - 1]);
     else return;
     ev.preventDefault();
   });
