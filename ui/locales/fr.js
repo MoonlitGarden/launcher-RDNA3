@@ -91,7 +91,6 @@ I18N.add("fr", {
   "win.onTopHint": "la fenêtre du jeu reste au-dessus de tous les autres programmes si le jeu le demande ; désactivé, d'autres programmes peuvent passer devant",
   "check.detail.fsr.missing": "aucune DLL FidelityFX à côté du runtime ni dans le dossier du jeu : FSR et la génération d’images restent désactivés",
   "prep.button": "Préparer les shaders",
-  "prep.intro": "Traduit tous les shaders et construit les pipelines avant de jouer, pour que le jeu ne saccade pas. Prend quelques minutes ; arrêté, il reprend où il en était.",
   "prep.step": "Étape {n} sur {steps} : {what}",
   "prep.progress": "Étape {n} sur {steps} : {what} — {done} sur {total}",
   "prep.stopped": "Arrêté. Cliquez à nouveau pour reprendre où il s’est arrêté.",

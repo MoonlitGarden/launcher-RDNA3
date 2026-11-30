@@ -524,13 +524,6 @@ fn prepare_before_play(config: Config) -> bool {
     launch::prepare_before_play(&config)
 }
 
-/// Whether the installed VIctory build prepares its shaders ahead of a run (`preload`), and
-/// whether that was done for it: (can, prepared).
-#[tauri::command]
-fn shader_prep_state(config: Config) -> (bool, bool) {
-    (launch::can_prepare(&config), prep::prepared(&config))
-}
-
 /// VIctory: `victory preload`, in the game's place (Parar stops it). Its lines arrive as
 /// `game-log`, its progress as `prep-line` (prep::PrepLine), and `prep-exit` says how it ended.
 
@@ -782,7 +775,6 @@ fn main() {
             create_desktop_entry,
             launch_game,
             prepare_shaders,
-            shader_prep_state,
             stop_game
         ])
         .run(tauri::generate_context!())

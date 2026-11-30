@@ -91,7 +91,6 @@ I18N.add("zh-CN", {
   "win.onTopHint": "游戏请求时，游戏窗口保持在所有其他程序之上；关闭时，其他程序可以显示在它前面",
   "check.detail.fsr.missing": "运行时旁或游戏文件夹中没有 FidelityFX DLL：FSR 和帧生成保持关闭",
   "prep.button": "准备着色器",
-  "prep.intro": "在游戏前翻译所有着色器并构建管线，避免游戏卡顿。需要几分钟；停止后会从中断处继续。",
   "prep.step": "第 {n}/{steps} 步：{what}",
   "prep.progress": "第 {n}/{steps} 步：{what} — {done}/{total}",
   "prep.stopped": "已停止。再次点击即可从中断处继续。",

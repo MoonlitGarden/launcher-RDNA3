@@ -91,7 +91,6 @@ I18N.add("de", {
   "win.onTopHint": "das Spielfenster bleibt über allen anderen Programmen, wenn das Spiel es verlangt; aus: andere Programme können davor kommen",
   "check.detail.fsr.missing": "keine FidelityFX-DLL neben der Runtime oder im Spielordner: FSR und Frame Generation bleiben aus",
   "prep.button": "Shader vorbereiten",
-  "prep.intro": "Übersetzt alle Shader und baut die Pipelines vor dem Spielen, damit das Spiel nicht ruckelt. Dauert ein paar Minuten; gestoppt macht es dort weiter, wo es war.",
   "prep.step": "Schritt {n} von {steps}: {what}",
   "prep.progress": "Schritt {n} von {steps}: {what} — {done} von {total}",
   "prep.stopped": "Gestoppt. Erneut klicken, um dort weiterzumachen.",

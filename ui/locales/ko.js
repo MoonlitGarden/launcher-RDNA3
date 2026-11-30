@@ -91,7 +91,6 @@ I18N.add("ko", {
   "win.onTopHint": "게임이 요청하면 게임 창이 다른 모든 프로그램 위에 있습니다. 끄면 다른 프로그램이 앞에 올 수 있습니다",
   "check.detail.fsr.missing": "런타임 옆이나 게임 폴더에 FidelityFX DLL이 없습니다: FSR과 프레임 생성은 꺼진 상태로 유지됩니다",
   "prep.button": "셰이더 준비",
-  "prep.intro": "플레이 전에 모든 셰이더를 변환하고 파이프라인을 만들어 게임이 끊기지 않게 합니다. 몇 분 걸리며, 중지해도 이어서 진행합니다.",
   "prep.step": "{steps}단계 중 {n}단계: {what}",
   "prep.progress": "{steps}단계 중 {n}단계: {what} — {total} 중 {done}",
   "prep.stopped": "중지했습니다. 다시 클릭하면 이어서 진행합니다.",

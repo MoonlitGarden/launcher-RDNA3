@@ -91,7 +91,6 @@ I18N.add("tr", {
   "win.onTopHint": "oyun isterse oyun penceresi diğer tüm programların üstünde kalır; kapalıyken diğer programlar önüne geçebilir",
   "check.detail.fsr.missing": "runtime'ın yanında veya oyun klasöründe FidelityFX DLL'si yok: FSR ve kare oluşturma kapalı kalır",
   "prep.button": "Shader'ları hazırla",
-  "prep.intro": "Oyun takılmasın diye oynamadan önce tüm shader'ları çevirir ve pipeline'ları kurar. Birkaç dakika sürer; durdurulursa kaldığı yerden devam eder.",
   "prep.step": "Adım {n}/{steps}: {what}",
   "prep.progress": "Adım {n}/{steps}: {what} — {done}/{total}",
   "prep.stopped": "Durduruldu. Kaldığı yerden sürdürmek için yeniden tıklayın.",

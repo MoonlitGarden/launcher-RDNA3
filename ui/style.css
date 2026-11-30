@@ -677,9 +677,6 @@ pre#log .cmd { color: #9aa0b4; }
 .found-games { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .found-game { width: 100%; display: grid; gap: 2px; text-align: left; padding: 10px 14px; border-radius: 12px; }
 .found-game small { color: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
-/* The Jogo tab's Shaders section (its progress shows in the card at the top). */
-.prep .actions { margin: 0; }
-
 /* The shader preparation in the card at the top: Jogar busy (a spinner), Parar beside it, and the
    bar under the card's content. */
 /* Only the bar goes to a line of its own: the card's text gives way to the buttons (Jogar busy

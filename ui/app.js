@@ -444,7 +444,6 @@ let lastChecks = null;
 
 function showChecks(checks) {
   lastChecks = checks;
-  showPrepState();
   const body = $("#checks tbody");
   body.replaceChildren();
   // What needs doing first: failures, then warnings, then what passed (stable within each).
@@ -596,7 +595,6 @@ async function startPrepare() {
   preparing = true;
   $("#prep-bar").removeAttribute("value"); // indeterminate until the first progress line
   $("#hero-prep").hidden = false;
-  $("#prep-start").disabled = true;
   say("#prep-info", "prep.starting");
   try {
     await invoke("prepare_shaders", { config });
@@ -609,17 +607,8 @@ async function startPrepare() {
 
 function endPrepare() {
   preparing = false;
-  $("#prep-start").disabled = false;
   $("#play").classList.remove("busy");
   $("#play").disabled = false;
-}
-
-// The Jogo tab's Shaders section: shown when the installed build prepares its shaders, saying
-// whether that was done for it.
-async function showPrepState() {
-  const [can, prepared] = await invoke("shader_prep_state", { config: readForm() }).catch(() => [false, false]);
-  $("#prep").hidden = !can;
-  say("#prep-state", prepared ? "prep.ready" : "prep.intro");
 }
 
 const prepWhat = (name) => {
@@ -651,7 +640,6 @@ async function onPrepExit({ code, prepared }) {
   // The bar stays a while with how it ended, then goes.
   if (prepared) $("#prep-bar").value = 1;
   setTimeout(() => { if (!preparing) $("#hero-prep").hidden = true; }, prepared ? 4000 : 10000);
-  showPrepState();
   if (prepared) say("#prep-info", "prep.done");
   else if (stopRequested) say("#prep-info", "prep.stopped");
   else say("#prep-info", code === 0 ? "prep.unfinished" : "prep.failed", { code: code ?? t("log.unknownCode") });
@@ -1523,7 +1511,6 @@ async function init() {
     invoke("stop_game");
   });
   $("#run-retry").addEventListener("click", () => guarded($("#run-retry"), retryRun));
-  $("#prep-start").addEventListener("click", () => guarded($("#prep-start"), startPrepare));
   // Every field saves when it changes (a path picked, a box ticked, a field left), so no
   // Salvar button: build and Proton choices already applied at once, and now the rest does too.
   let saveTimer = null;

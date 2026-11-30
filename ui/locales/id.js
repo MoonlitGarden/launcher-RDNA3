@@ -91,7 +91,6 @@ I18N.add("id", {
   "win.onTopHint": "jendela gim tetap di atas semua program lain jika gim memintanya; jika mati, program lain bisa tampil di depannya",
   "check.detail.fsr.missing": "tidak ada DLL FidelityFX di samping runtime atau di folder gim: FSR dan pembuatan frame tetap mati",
   "prep.button": "Siapkan shader",
-  "prep.intro": "Menerjemahkan semua shader dan membangun pipeline sebelum bermain, agar gim tidak tersendat. Butuh beberapa menit; bila dihentikan, lanjut dari posisi terakhir.",
   "prep.step": "Langkah {n} dari {steps}: {what}",
   "prep.progress": "Langkah {n} dari {steps}: {what} — {done} dari {total}",
   "prep.stopped": "Dihentikan. Klik lagi untuk melanjutkan.",

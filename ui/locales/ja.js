@@ -91,7 +91,6 @@ I18N.add("ja", {
   "win.onTopHint": "ゲームが求めると、ゲームウィンドウを他のすべてのプログラムより手前に保ちます。オフなら他のプログラムを前面に出せます",
   "check.detail.fsr.missing": "ランタイムの横にもゲームフォルダーにも FidelityFX DLL がありません。FSR とフレーム生成はオフのままです",
   "prep.button": "シェーダーを準備",
-  "prep.intro": "プレイ前にすべてのシェーダーを変換しパイプラインを作成して、ゲームのカクつきを防ぎます。数分かかります。停止しても続きから再開します。",
   "prep.step": "ステップ {n}/{steps}：{what}",
   "prep.progress": "ステップ {n}/{steps}：{what} — {done}/{total}",
   "prep.stopped": "停止しました。もう一度クリックすると続きから再開します。",
