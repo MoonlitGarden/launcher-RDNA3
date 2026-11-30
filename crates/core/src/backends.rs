@@ -79,6 +79,13 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         }
         // The first start's preload, the same: it warmed pipelines in 16 processes of up to a
         // gigabyte each on 16 GB (2026-11-30).
+        // The card's memory budget on 16 GB: an 8 GB card filled as the world loaded (6.3 of 7.1
+        // GB) and the driver moved 2.2 GB of it into the PC's memory, pinned, until the memory
+        // guard ended the game with 0.6 GB left (2026-11-30). VIctory sizes its texture line, the
+        // card copies and the room for render targets from this budget.
+        if low_ram() && !cfg.env.contains_key("VICTORY_VRAM_BUDGET_MB") {
+            args.extend(["--set".into(), format!("VICTORY_VRAM_BUDGET_MB={VICTORY_LOW_RAM_VRAM_MB}")]);
+        }
         if low_ram() && !cfg.env.contains_key("VICTORY_PRELOAD_JOBS") {
             args.extend(["--set".into(), format!("VICTORY_PRELOAD_JOBS={VICTORY_LOW_RAM_PRELOAD_JOBS}")]);
         }
@@ -113,6 +120,9 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
     ]);
     if low_ram() && !cfg.env.contains_key("VICTORY_PIPELINE_WORKERS") {
         env.insert("VICTORY_PIPELINE_WORKERS".into(), VICTORY_LOW_RAM_WORKERS.to_string());
+    }
+    if low_ram() && !cfg.env.contains_key("VICTORY_VRAM_BUDGET_MB") {
+        env.insert("VICTORY_VRAM_BUDGET_MB".into(), VICTORY_LOW_RAM_VRAM_MB.to_string());
     }
     Ok(Plan { exe, args, env })
 }
@@ -154,6 +164,9 @@ pub fn has_play(exe: &Path) -> bool {
 
 /// Shader workers for VIctory-NVIDIA on a PC of 16 GB or less.
 pub const VICTORY_LOW_RAM_WORKERS: usize = 3;
+/// The card's memory VIctory takes as its budget on a PC of 16 GB or less, in MB
+/// (`VICTORY_VRAM_BUDGET_MB`): below the point where an 8 GB card spilled into the PC's memory.
+pub const VICTORY_LOW_RAM_VRAM_MB: u64 = 6144;
 /// Preload processes (and translation threads) for VIctory-NVIDIA on a PC of 16 GB or less.
 pub const VICTORY_LOW_RAM_PRELOAD_JOBS: usize = 4;
 
