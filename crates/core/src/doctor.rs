@@ -320,7 +320,7 @@ pub fn check_backend(cfg: &Config) -> Vec<Check> {
         });
     }
     // Without prepared shaders the game makes them as it goes: long loads and stutter.
-    if cfg.backend.kind == BackendKind::Victory && crate::backends::has_play(&exe) {
+    if cfg.backend.kind == BackendKind::Victory {
         checks.push(if crate::prep::prepared(cfg) {
             check(Status::Ok, "shaders", crate::prep::stamp_path(cfg).display().to_string()).coded("shaders.prepared", &[])
         } else {

@@ -23,6 +23,10 @@ pub enum PrepLine {
     Done { seconds: f64 },
 }
 
+/// The shader programs the title has (25,789 translated and 196 that do not, 2026-11-30): the
+/// translation's total when the build says only its count (VIctory-AMD).
+pub const SHADERS_TOTAL: u64 = 26_000;
+
 /// The steps of `victory preload`, in order.
 pub const STEPS: [&str; 3] = ["shaders", "pipelines", "library"];
 
@@ -39,9 +43,14 @@ pub const STEPS: [&str; 3] = ["shaders", "pipelines", "library"];
 pub fn parse(line: &str) -> Option<PrepLine> {
     let l = line.trim();
     let step = |n: u32| PrepLine::Step { n, steps: STEPS.len() as u32, name: STEPS[n as usize - 1].into() };
-    if let Some((_, rest)) = l.split_once(" shaders in the cache") {
-        if rest.contains("do not translate") || !rest.contains(" of ") {
+    if let Some((count, rest)) = l.split_once(" shaders in the cache") {
+        if rest.contains("do not translate") {
             return Some(PrepLine::Progress { name: "shaders".into(), done: 100, total: 100 });
+        }
+        if !rest.contains(" of ") {
+            // VIctory-AMD's count alone (`25000 shaders in the cache, 134 s`): out of the title's.
+            let done: u64 = count.trim().parse().ok()?;
+            return Some(PrepLine::Progress { name: "shaders".into(), done, total: SHADERS_TOTAL.max(done) });
         }
         // `, file 27 of 34 (79 %, 84 % of bytes)`: the bytes' share.
         let pct = rest.split_once('(')?.1.split(',').nth(1)?.trim().split_once('%')?.0.trim().parse::<f64>().ok()?;
@@ -68,7 +77,7 @@ pub fn parse(line: &str) -> Option<PrepLine> {
     if !rest.trim_end().ends_with(" s") {
         return None;
     }
-    let name = if rest.contains("in the library") { "library" } else { "pipelines" };
+    let name = if rest.contains(" library") { "library" } else { "pipelines" };
     Some(PrepLine::Progress { name: name.into(), done, total })
 }
 
@@ -127,6 +136,7 @@ mod tests {
         assert_eq!(parse("Preloading shaders: every shader of the title is translated, then"), Some(PrepLine::Step { n: 1, steps: 3, name: "shaders".into() }));
         assert_eq!(parse("25000 shaders in the cache, file 27 of 34 (79 %, 84 % of bytes), 134 s"), p("shaders", 84, 100));
         assert_eq!(parse("25789 shaders in the cache, 196 do not translate, 138 s"), p("shaders", 100, 100));
+        assert_eq!(parse("13000 shaders in the cache, 61 s"), p("shaders", 13_000, SHADERS_TOTAL), "VIctory-AMD's count");
         assert_eq!(
             parse("88562 pipelines known, 0 made before (0080a14867e1ab19, on NVIDIA GeForce RTX 3050), 0 bad; 1514 to make, 16 processes"),
             Some(PrepLine::Step { n: 2, steps: 3, name: "pipelines".into() })
@@ -134,6 +144,7 @@ mod tests {
         assert_eq!(parse("800 of 1514, 61 s"), p("pipelines", 800, 1514));
         assert_eq!(parse("host pipeline library: making 1514 pipelines on 4 threads"), Some(PrepLine::Step { n: 3, steps: 3, name: "library".into() }));
         assert_eq!(parse("1200 of 1514 in the library, 30 s"), p("library", 1200, 1514));
+        assert_eq!(parse("1588 of 1588 in the pipeline library in 150 s"), p("library", 1588, 1588));
         assert_eq!(parse("    195  converter shader.dxil v1: GFX10 code at 0x0: a container"), None);
         assert_eq!(parse("file 27 of 34"), None, "not a count of the steps");
     }

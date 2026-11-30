@@ -682,7 +682,11 @@ pre#log .cmd { color: #9aa0b4; }
 
 /* The shader preparation in the card at the top: Jogar busy (a spinner), Parar beside it, and the
    bar under the card's content. */
+/* Only the bar goes to a line of its own: the card's text gives way to the buttons (Jogar busy
+   with Parar beside it is wider than Jogar), so they stay on the first line. */
 .hero { flex-wrap: wrap; }
+.hero-text { flex: 1 1 0; min-width: 0; }
+.hero-actions button.big { white-space: nowrap; }
 .hero-prep { flex: 1 1 100%; order: 3; display: grid; gap: 6px; margin-top: 4px; }
 .hero-prep[hidden] { display: none; }
 .hero-prep progress { width: 100%; height: 8px; accent-color: #ff2e7e; }
@@ -755,6 +759,7 @@ kbd + kbd { margin-inline-start: 2px; }
   .mega-label b { display: none; }
   .mega-zone { display: none; }
   .hero { flex-direction: column; align-items: flex-start; padding: 30px 26px; }
+  .hero:not(.compact) .hero-text { flex: none; }
   .hero.compact { flex-direction: row; align-items: center; padding: 12px 16px; }
 }
 

@@ -101,10 +101,10 @@ fn wrap_as(cfg: &Config, plan: backends::Plan, gpus: &[gpu::Gpu], console: bool)
     Ok(Launch { argv, env, cwd: cfg.data_dir(), cache: cfg.cache_dir(), prefix, guard: crate::memguard::plan(), proton, streamline: None })
 }
 
-/// Whether VIctory's shaders can be prepared ahead of a run: its build has `preload` (VIctory-
-/// NVIDIA's; the same build as `play`, [`backends::has_play`]).
+/// Whether VIctory's shaders can be prepared ahead of a run: both SixLauncher forks have
+/// `preload` (VIctory-NVIDIA's and VIctory-AMD's builds).
 pub fn can_prepare(cfg: &Config) -> bool {
-    cfg.backend.kind == crate::config::BackendKind::Victory && cfg.backend_exe().is_some_and(|e| e.is_file() && backends::has_play(&e))
+    cfg.backend.kind == crate::config::BackendKind::Victory && cfg.backend_exe().is_some_and(|e| e.is_file())
 }
 
 /// Whether Jogar first prepares the shaders: a build that can, nothing that stops a run (the
