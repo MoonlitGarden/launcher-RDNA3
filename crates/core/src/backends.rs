@@ -59,6 +59,9 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         for (k, v) in victory_window(cfg) {
             args.extend(["--set".into(), format!("{k}={v}")]);
         }
+        // The start's notice (frame generation, audio, the first start's restart) to the log the
+        // launcher shows, not drawn over the game's first 30 seconds (SixLauncher's fork, panel.rs).
+        args.extend(["--set".into(), "VICTORY_NOTICE=log".into()]);
         let env = BTreeMap::from([
             ("VICTORY_GAME_DIR".into(), to_windows(&game)),
             ("VICTORY_DATA_DIR".into(), to_windows(&cfg.data_dir())),
@@ -198,7 +201,11 @@ mod tests {
         let (mut cfg, game) = cfg(&h);
         cfg.backend.console = Console::SeriesS;
         let played = plan(&cfg, &game.join("bin/title.exe")).unwrap();
-        assert_eq!(played.args, ["play", &paths::to_windows(&game.join("bin/title.exe")), "--series-s"], "the fork's own start");
+        assert_eq!(
+            played.args,
+            ["play", &paths::to_windows(&game.join("bin/title.exe")), "--series-s", "--set", "VICTORY_NOTICE=log"],
+            "the fork's own start, its start notice to the log"
+        );
         assert!(!played.args.iter().any(|a| a.starts_with("VICTORY_WINDOW_")), "windowed: nothing set");
         cfg.scarlett.window_mode = crate::config::WindowMode::Borderless;
         cfg.scarlett.window_max = "1600x900".into();
@@ -206,7 +213,7 @@ mod tests {
         let windowed = plan(&cfg, &game.join("bin/title.exe")).unwrap();
         // As `--set` switches: `play` clears VICTORY_ variables it does not keep.
         let sets: Vec<&str> = windowed.args.windows(2).filter(|w| w[0] == "--set").map(|w| w[1].as_str()).collect();
-        assert_eq!(sets, ["VICTORY_WINDOW_MODE=borderless", "VICTORY_WINDOW_MAX=1600x900", "VICTORY_WINDOW_TOPMOST=1"]);
+        assert_eq!(sets, ["VICTORY_WINDOW_MODE=borderless", "VICTORY_WINDOW_MAX=1600x900", "VICTORY_WINDOW_TOPMOST=1", "VICTORY_NOTICE=log"]);
         assert!(!windowed.env.contains_key("VICTORY_WINDOW_MODE"));
         cfg.game.args = vec!["-x".into()];
         let plan = plan(&cfg, &game.join("bin/title.exe")).unwrap();
