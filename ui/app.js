@@ -422,6 +422,7 @@ function showBlocker(blocker) {
   if (action) {
     const b = el("button", "ghost");
     I18N.text(b, action.key);
+    markPrep(b, action);
     b.addEventListener("click", () => guarded(b, action.go));
     line.append(" ", b);
   }
@@ -471,6 +472,7 @@ function showChecks(checks) {
       const a = CHECK_ACTION[c.name];
       const b = el("button", c.status === "fail" ? "fix primary" : "fix");
       I18N.text(b, a.key);
+      markPrep(b, a);
       b.addEventListener("click", () => guarded(b, a.go));
       tdD.appendChild(b);
     }
@@ -521,6 +523,7 @@ async function showRefusal(error) {
     if (a) {
       const b = el("button", "primary");
       I18N.text(b, a.key);
+      markPrep(b, a);
       b.addEventListener("click", () =>
         guarded(b, async () => {
           await a.go();
@@ -593,6 +596,7 @@ async function startPrepare() {
   $("#log").replaceChildren();
   prepStep = { n: 1, steps: 3, name: "shaders" };
   preparing = true;
+  syncPrepButtons();
   $("#prep-bar").removeAttribute("value"); // indeterminate until the first progress line
   $("#hero-prep").hidden = false;
   say("#prep-info", "prep.starting");
@@ -607,6 +611,7 @@ async function startPrepare() {
 
 function endPrepare() {
   preparing = false;
+  syncPrepButtons();
   $("#play").classList.remove("busy");
   $("#play").disabled = false;
 }
@@ -1211,8 +1216,27 @@ async function guarded(button, fn) {
   } catch (e) {
     showBanner(String(e), false);
   } finally {
-    button.disabled = false;
-    button.removeAttribute("aria-busy");
+    // A Preparar shaders button stays busy until the preparation ends (prep-exit), not when it
+    // was started.
+    if (!("prep" in button.dataset && preparing)) {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+    }
+  }
+}
+
+// The buttons that start the shader preparation (Verificação's Shaders check, the card's
+// blocker, the refusal banner): marked, and busy (spinner, disabled) while it runs.
+function markPrep(button, action) {
+  if (action !== CHECK_ACTION.shaders) return;
+  button.dataset.prep = "";
+  syncPrepButtons([button]);
+}
+function syncPrepButtons(buttons = $$("button[data-prep]")) {
+  for (const b of buttons) {
+    b.disabled = preparing;
+    if (preparing) b.setAttribute("aria-busy", "true");
+    else b.removeAttribute("aria-busy");
   }
 }
 
