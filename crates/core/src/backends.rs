@@ -47,8 +47,9 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
     // `play`: the NVIDIA fork's own start (VIctory-NVIDIA `apps/victory/src/play.rs`), with the
     // settings it plays with, the F1 menu's `victory-settings.txt` applied, DLSS / frame
     // generation and its log; `run` starts the title bare, without any of them. Title arguments
-    // (which `play` has no place for) keep `run`.
-    if cfg.game.args.is_empty() {
+    // (which `play` has no place for) keep `run`, and so does VIctory-AMD's build, which has
+    // no `play` (its own start is a PowerShell launcher, and Proton has no PowerShell).
+    if cfg.game.args.is_empty() && has_play(&exe) {
         let mut args = vec!["play".into(), to_windows(game_exe)];
         if cfg.backend.console == Console::SeriesS {
             args.push("--series-s".into());
@@ -106,6 +107,16 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         ("VICTORY_CACHE_DIR".into(), to_windows(&cfg.cache_dir())),
     ]);
     Ok(Plan { exe, args, env })
+}
+
+/// Whether the VIctory build at `exe` has SixLauncher's `play`: VIctory-NVIDIA's does,
+/// VIctory-AMD's does not (said by the builder's entry it was installed from: its `card` or
+/// its repository).
+pub fn has_play(exe: &Path) -> bool {
+    let Some(source) = exe.parent().and_then(crate::update::installed_source) else { return true };
+    let amd_card = source.card.as_deref() == Some("amd");
+    let amd_repo = source.repo.as_deref().is_some_and(|r| r.to_ascii_lowercase().ends_with("/victory-amd"));
+    !(amd_card || amd_repo)
 }
 
 /// The game window's settings (shared with ScarlettPort's, `[scarlett]` window_*) as
@@ -211,6 +222,27 @@ pub fn pe_machine(exe: &Path) -> Option<u16> {
 mod tests {
     use super::*;
     use crate::paths;
+
+    #[test]
+    fn victory_amd_has_no_play() {
+        let t = tempfile::tempdir().unwrap();
+        let exe = t.path().join("victory.exe");
+        assert!(has_play(&exe), "no source: the NVIDIA fork's start");
+        let source = |repo: &str, card: Option<&str>| {
+            let card = card.map_or(String::new(), |c| format!(r#","card":"{c}""#));
+            std::fs::write(
+                t.path().join("SIXLAUNCHER_SOURCE.json"),
+                format!(r#"{{"file":"f","sha256":"s","size":1,"commit":"c","repo":"{repo}"{card}}}"#),
+            )
+            .unwrap();
+        };
+        source("SixLauncher/VIctory-NVIDIA", Some("nvidia"));
+        assert!(has_play(&exe));
+        source("SixLauncher/VIctory-AMD", Some("amd"));
+        assert!(!has_play(&exe));
+        source("SixLauncher/VIctory-AMD", None);
+        assert!(!has_play(&exe), "an entry from before `card`");
+    }
     use crate::testutil::{self, TempHome};
 
     fn cfg(h: &TempHome) -> (Config, PathBuf) {

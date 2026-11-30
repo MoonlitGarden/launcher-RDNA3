@@ -137,6 +137,27 @@ pub struct Asset {
     pub effort: Option<String>,
     #[serde(default)]
     pub virustotal: Option<Scan>,
+    /// The cards it is for (`nvidia`, `amd`): VIctory-NVIDIA's and VIctory-AMD's builds are
+    /// both of the VIctory family. None: any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<String>,
+}
+
+/// This PC's card for picking a VIctory build: `nvidia` or `amd` (the GPU a run would take);
+/// None in tests and on a PC with neither.
+pub fn host_card() -> Option<&'static str> {
+    if cfg!(test) {
+        return None;
+    }
+    static CARD: std::sync::OnceLock<Option<&'static str>> = std::sync::OnceLock::new();
+    *CARD.get_or_init(|| {
+        let gpus = crate::gpu::list();
+        match crate::gpu::pick_auto(&gpus).map(|g| g.vendor) {
+            Some(crate::gpu::Vendor::Nvidia) => Some("nvidia"),
+            Some(crate::gpu::Vendor::Amd) => Some("amd"),
+            _ => None,
+        }
+    })
 }
 
 impl Manifest {
@@ -171,6 +192,18 @@ impl Manifest {
     /// The build of `kind` in the archive `file`, or the best one for this host when `file` is
     /// `None`.
     pub fn pick(&self, kind: BackendKind, file: Option<&str>) -> Option<Asset> {
+        self.pick_for(kind, file, None)
+    }
+
+    /// [`Manifest::pick`] for a PC with `card`: with no file named, the build for that card
+    /// first (a build of another card is never picked when one for it exists).
+    pub fn pick_for(&self, kind: BackendKind, file: Option<&str>, card: Option<&str>) -> Option<Asset> {
+        if file.is_none()
+            && let Some(card) = card
+            && let Some(b) = self.builds_of(kind).into_iter().find(|b| b.asset.card.as_deref() == Some(card))
+        {
+            return Some(b.asset);
+        }
         let list = self.builds_of(kind);
         match file {
             None if runners::MACOS => list.into_iter().next().map(|b| b.asset),
@@ -307,6 +340,11 @@ pub fn installed_source(dir: &Path) -> Option<Asset> {
 }
 
 pub fn status_from(manifest: Option<&Manifest>, root: &Path) -> Runtimes {
+    status_for(manifest, root, host_card())
+}
+
+/// [`status_from`] on a PC with `card`.
+pub fn status_for(manifest: Option<&Manifest>, root: &Path, card: Option<&str>) -> Runtimes {
     let backends = BackendKind::ALL
         .into_iter()
         .map(|kind| {
@@ -317,8 +355,13 @@ pub fn status_from(manifest: Option<&Manifest>, root: &Path) -> Runtimes {
             let choices = manifest.map(|m| m.builds_of(kind)).unwrap_or_default();
             // Following the project already installed: a newer commit of it is the update,
             // not a switch to whichever project now ranks first.
-            let same_repo = source.as_ref().and_then(|s| s.repo.as_ref()).and_then(|r| choices.iter().find(|b| b.asset.repo.as_ref() == Some(r)));
-            let latest = same_repo.map(|b| b.asset.clone()).or_else(|| manifest.and_then(|m| m.pick(kind, None)));
+            // A build for another card (VIctory-NVIDIA installed on an AMD PC) is not followed.
+            let fits = |b: &&Build| card.is_none() || b.asset.card.is_none() || b.asset.card.as_deref() == card;
+            let same_repo = source
+                .as_ref()
+                .and_then(|s| s.repo.as_ref())
+                .and_then(|r| choices.iter().filter(fits).find(|b| b.asset.repo.as_ref() == Some(r)));
+            let latest = same_repo.map(|b| b.asset.clone()).or_else(|| manifest.and_then(|m| m.pick_for(kind, None, card)));
             let update = latest.as_ref().is_some_and(|l| installed.as_deref() != Some(l.commit.as_str()) || exe.is_none());
             let previous = previous_from(root, kind);
             RuntimeStatus { backend: kind, installed, source, exe, latest, update, choices, previous }
@@ -602,7 +645,7 @@ pub fn install(
     check: &mut dyn FnMut(&Path) -> Result<()>,
 ) -> Result<PathBuf> {
     let (url, m) = fetch_first(&manifest_urls(), fetch_manifest_from)?;
-    let asset = m.pick(kind, file).ok_or_else(|| match file {
+    let asset = m.pick_for(kind, file, host_card()).ok_or_else(|| match file {
         Some(f) => Error::Config(format!("runtimes.json has no {} build {f}", kind.name())),
         None => Error::Config(format!("runtimes.json has no {} build", kind.name())),
     })?;
@@ -769,6 +812,25 @@ mod tests {
         assert_eq!(m.pick(BackendKind::Victory, None).unwrap().commit, "aaa");
         assert_eq!(m.pick(BackendKind::Victory, Some("victory-uiliannn-vitoriabr-bbb.tar.gz")).unwrap().commit, "bbb");
         assert_eq!(m.pick(BackendKind::Xcl, Some("victory-uiliannn-vitoriabr-bbb.tar.gz")), None, "a build of the other family");
+    }
+
+    #[test]
+    fn the_victory_build_follows_the_card() {
+        let build = |file: &str, card: &str| {
+            format!(r#"{{"family":"victory","file":"{file}","sha256":"{}","size":1,"commit":"{file}","repo":"SixLauncher/{card}","card":"{card}"}}"#, "0".repeat(64))
+        };
+        let m: Manifest = serde_json::from_str(&format!(
+            r#"{{"schema":1,"builds":[{},{}]}}"#,
+            build("n.tar.gz", "nvidia"),
+            build("a.tar.gz", "amd")
+        ))
+        .unwrap();
+        assert_eq!(m.pick_for(BackendKind::Victory, None, Some("amd")).unwrap().file, "a.tar.gz");
+        assert_eq!(m.pick_for(BackendKind::Victory, None, Some("nvidia")).unwrap().file, "n.tar.gz");
+        assert_eq!(m.pick_for(BackendKind::Victory, Some("n.tar.gz"), Some("amd")).unwrap().file, "n.tar.gz", "a file named wins");
+        let t = tempfile::tempdir().unwrap();
+        let s = status_for(Some(&m), t.path(), Some("amd"));
+        assert_eq!(s.backends.iter().find(|b| b.backend == BackendKind::Victory).unwrap().latest.as_ref().unwrap().file, "a.tar.gz");
         assert!(parse_manifest(&BUILDS.replace("victory-uiliannn-vitoriabr-bbb.tar.gz", "../evil.tar.gz")).is_err());
         // The old workflow's manifest: its one entry is the only choice.
         assert_eq!(parse_manifest(MANIFEST).unwrap().builds_of(BackendKind::Xcl)[0].asset.commit, "abc");
@@ -831,7 +893,7 @@ mod tests {
     fn download_must_match_size_and_hash() {
         let t = tempfile::tempdir().unwrap();
         let data = b"0123456789".to_vec();
-        let good = Asset { file: "f".into(), sha256: sha256_hex(&data), size: 10, commit: "c".into(), repo: None, effort: None, virustotal: None };
+        let good = Asset { file: "f".into(), sha256: sha256_hex(&data), size: 10, commit: "c".into(), repo: None, effort: None, virustotal: None, card: None };
         let dest = t.path().join("d/f");
         let mut seen = 0;
         save_verified(&data[..], &dest, &good, &mut |n| seen = n).unwrap();

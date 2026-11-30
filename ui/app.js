@@ -774,9 +774,9 @@ function sourceLine(a) {
 
 let lastRuntimes = null;
 
-// The build of the backend for this PC's card (the backend follows the card, config.rs): shown,
-// and installed or updated by itself; a build the builder's VirusTotal scan flagged never is.
-const OWN_REPO = { victory: "victory-nvidia", scarlett: "scarlettport" };
+// The build of the backend for this PC's card (VIctory-NVIDIA on NVIDIA, VIctory-AMD on AMD: the
+// core picks it, `latest`): shown, and installed or updated by itself; a build the builder's
+// VirusTotal scan flagged never is.
 let autoInstalling = false;
 // Builds whose automatic install failed this session: not tried again at every redraw.
 const autoTried = new Set();
@@ -786,10 +786,10 @@ function showBuilds(rt) {
   const kind = $('[data-path="backend.kind"]').value;
   const r = rt && rt.backends.find((b) => b.backend === kind);
   const cs = (r && r.choices) || [];
-  const c = cs.find((x) => (x.repo || "").toLowerCase().includes(OWN_REPO[kind] || "~")) || cs[0];
+  const c = (r && r.latest && cs.find((x) => x.file === r.latest.file)) || (r && r.latest) || cs[0];
   const head = el("div", "build-head");
   const what = el("div");
-  what.append(el("div", "build-name", BACKEND_NAME[kind] || kind));
+  what.append(el("div", "build-name", (c && c.effort) || BACKEND_NAME[kind] || kind));
   if (c) what.append(el("div", "status", [c.repo ? `github.com/${c.repo}` : null, short(c.commit), `${mbOf(c.size)} MB`].filter(Boolean).join(" · ")));
   head.append(what);
   const current = r && c && r.exe && r.installed === c.commit;

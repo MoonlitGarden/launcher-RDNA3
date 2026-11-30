@@ -275,8 +275,8 @@ impl Default for ScarlettSection {
 #[serde(default, deny_unknown_fields)]
 pub struct BackendSection {
     /// The backend picked for this machine's card at every load ([`Config::pick_backend`]):
-    /// VIctory-NVIDIA on an NVIDIA card, ScarlettPort on the others. On unless the player
-    /// picks one by hand.
+    /// VIctory, whose build follows the card (VIctory-NVIDIA on NVIDIA, VIctory-AMD on AMD:
+    /// `update::host_card`). On unless the player picks one by hand.
     pub auto: bool,
     pub kind: BackendKind,
     /// victory.exe, xcl.exe or scarlett.exe: the backend's Windows build.
@@ -308,11 +308,10 @@ impl Default for BackendSection {
 
 /// The backend for a card of `vendor` (None: no card found): VIctory-NVIDIA on NVIDIA's,
 /// ScarlettPort on every other.
-pub fn backend_for(vendor: Option<crate::gpu::Vendor>) -> BackendKind {
-    match vendor {
-        Some(crate::gpu::Vendor::Nvidia) => BackendKind::Victory,
-        _ => BackendKind::Scarlett,
-    }
+pub fn backend_for(_vendor: Option<crate::gpu::Vendor>) -> BackendKind {
+    // VIctory on every card: VIctory-NVIDIA's build on NVIDIA, VIctory-AMD's on AMD (the builder
+    // says each build's `card`). ScarlettPort is no longer built (2026-11-30).
+    BackendKind::Victory
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -599,12 +598,12 @@ mod tests {
     fn the_backend_follows_the_card_unless_picked_by_hand() {
         use crate::gpu::Vendor;
         assert_eq!(backend_for(Some(Vendor::Nvidia)), BackendKind::Victory);
-        assert_eq!(backend_for(Some(Vendor::Amd)), BackendKind::Scarlett);
-        assert_eq!(backend_for(None), BackendKind::Scarlett);
+        assert_eq!(backend_for(Some(Vendor::Amd)), BackendKind::Victory);
+        assert_eq!(backend_for(None), BackendKind::Victory);
         let mut cfg = Config::default();
         assert!(cfg.backend.auto, "on by default");
         cfg.pick_backend(&[], |k| Some(PathBuf::from(format!("/rt/{}.exe", k.name()))));
-        assert_eq!((cfg.backend.kind, cfg.backend.exe.as_deref()), (BackendKind::Scarlett, Some(Path::new("/rt/scarlett.exe"))));
+        assert_eq!((cfg.backend.kind, cfg.backend.exe.as_deref()), (BackendKind::Victory, Some(Path::new("/rt/victory.exe"))));
         cfg.backend.auto = false;
         cfg.backend.kind = BackendKind::Xcl;
         cfg.pick_backend(&[], |_| None);

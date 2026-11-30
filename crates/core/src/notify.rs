@@ -163,6 +163,7 @@ mod tests {
             repo: Some("o/victory".into()),
             effort: Some("VIctory".into()),
             virustotal: verdict.map(|v| Scan { verdict: v.into(), scanned_at: None, files: vec![], note: None }),
+            card: None,
         }
     }
 
