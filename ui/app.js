@@ -301,7 +301,8 @@ function setRunning(running) {
   $("#play").hidden = running && !preparing;
   $("#play").classList.toggle("busy", running && preparing);
   $("#play").disabled = running && preparing;
-  say("#play-label", running && preparing ? "prep.busy" : "play");
+  // (Its label stays Jogar: only the icon turns into the spinner, and the title keeps its line.)
+  $("#play").title = running && preparing ? t("prep.busy") : "";
   $("#stop").hidden = !running;
   showReadiness();
 }

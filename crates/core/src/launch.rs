@@ -51,6 +51,9 @@ pub fn build_with(cfg: &Config, gpus: &[gpu::Gpu], tools: &perf::Tools) -> Resul
     use crate::config::BackendKind;
     let console = cfg.backend.kind == BackendKind::Victory;
     let mut launch = wrap_as(cfg, plan, gpus, console)?;
+    if cfg.backend.kind == BackendKind::Victory {
+        victory_pipeline_cache(&mut launch, cfg);
+    }
     if cfg.backend.kind == BackendKind::Victory && launch.prefix.is_some() && !cfg!(test) && crate::streamline::wanted(cfg) {
         launch.streamline = Some((crate::streamline::home(cfg), cfg.cache_dir()));
     }
@@ -120,8 +123,24 @@ pub fn prepare_shaders(cfg: &Config) -> Result<Launch> {
         return Err(Error::Config("this VIctory build does not prepare its shaders ahead of a run".into()));
     }
     let mut launch = wrap_as(cfg, backends::victory_prepare_plan(cfg)?, &gpu::list(), true)?;
+    victory_pipeline_cache(&mut launch, cfg);
     launch.env.extend(cfg.env.clone());
     Ok(launch)
+}
+
+/// vkd3d-proton's own shader cache off for VIctory (`VKD3D_SHADER_CACHE_PATH=0`), unless the
+/// player sets it. With it on (Proton's default), a D3D12 pipeline library holds only references
+/// into that cache: VIctory's library came out 516 KB for 1,588 pipelines (on Windows it holds
+/// the driver's code, over a gigabyte), vkd3d's cache 120 KB, and in the game each of the 1,606
+/// pipelines started early took 2 to 50 s to load, compiled again, after a whole preparation
+/// (2026-11-30). Off, the library holds the compiled pipelines themselves.
+pub const VICTORY_VKD3D_CACHE: (&str, &str) = ("VKD3D_SHADER_CACHE_PATH", "0");
+
+fn victory_pipeline_cache(launch: &mut Launch, cfg: &Config) {
+    let (k, v) = VICTORY_VKD3D_CACHE;
+    if launch.prefix.is_some() && !cfg.env.contains_key(k) {
+        launch.env.insert(k.to_owned(), v.to_owned());
+    }
 }
 
 /// Brings the vkd3d-proton DLLs in Proton's prefix `compat`/pfx level with those of the Proton
@@ -576,8 +595,10 @@ mod tests {
         assert_eq!(victory.argv[1], "runinprefix", "VIctory's `play` writes to the log");
         assert!(victory.argv.iter().any(|a| a == "play"));
         assert!(victory.env["WINEDLLOVERRIDES"].starts_with("d3d12,d3d12core,dxgi=n,b"));
+        assert_eq!(victory.env["VKD3D_SHADER_CACHE_PATH"], "0", "the pipeline library holds the pipelines");
         let prep = prepare_shaders(&cfg).unwrap();
         assert!(prep.argv.iter().any(|a| a == "preload"));
+        assert_eq!(prep.env["VKD3D_SHADER_CACHE_PATH"], "0", "the same for the preparation");
         assert!(prep.env["WINEDLLOVERRIDES"].starts_with("d3d12,d3d12core,dxgi=n,b"));
     }
 

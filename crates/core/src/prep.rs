@@ -94,9 +94,18 @@ fn stamp_file(cfg: &Config) -> PathBuf {
     cfg.cache_dir().join("prepared.txt")
 }
 
-/// The installed build's commit (or its executable's size and time when it has none): what a
-/// preparation is good for.
+/// What a preparation's library is made under, besides the build: `vkd3d-cache-off` since the
+/// pipeline library holds the pipelines themselves (`launch::VICTORY_VKD3D_CACHE`); one made
+/// before holds references only, and is made again.
+const MADE_UNDER: &str = "vkd3d-cache-off";
+
+/// The installed build's commit (or its executable's size and time when it has none), and
+/// [`MADE_UNDER`]: what a preparation is good for.
 fn build_id(cfg: &Config) -> Option<String> {
+    build_of(cfg).map(|b| format!("{b} {MADE_UNDER}"))
+}
+
+fn build_of(cfg: &Config) -> Option<String> {
     let exe = cfg.backend_exe()?;
     let dir = exe.parent()?;
     if let Some(source) = crate::update::installed_source(dir) {
