@@ -282,7 +282,33 @@ function selectTab(name) {
 
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
 
+// Lines that came while the game ran or the window was out of sight: written to the Log tab
+// when it can be seen again. Every line written while a game ran made the hidden window draw
+// itself again, and WebKit kept those frames: the window's process grew by tens of MB a second,
+// to 8 GB in twelve minutes (2026-11-29).
+const MAX_PENDING_LINES = 2000;
+let pendingLog = [];
+
+function flushLog() {
+  const lines = pendingLog;
+  pendingLog = [];
+  for (const [line, stream] of lines) writeLog(line, stream);
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !gameRunning) flushLog();
+});
+
 function appendLog(line, stream) {
+  if (gameRunning || document.hidden) {
+    pendingLog.push([line, stream]);
+    if (pendingLog.length > MAX_PENDING_LINES) pendingLog.splice(0, pendingLog.length - MAX_PENDING_LINES);
+    return;
+  }
+  writeLog(line, stream);
+}
+
+function writeLog(line, stream) {
   const log = $("#log");
   const span = document.createElement("span");
   if (stream === "stderr" || stream === "cmd") span.className = stream;
@@ -298,6 +324,10 @@ let gameRunning = false;
 
 function setRunning(running) {
   gameRunning = running;
+  // No endless animations while a game runs: every frame the window draws costs memory and
+  // time the game needs (the window is minimized then anyway).
+  document.body.classList.toggle("game-running", running);
+  if (!running) flushLog();
   $("#play").hidden = running;
   $("#stop").hidden = !running;
   showReadiness();

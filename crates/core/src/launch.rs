@@ -26,6 +26,9 @@ pub struct Launch {
     pub prefix: Option<PathBuf>,
     /// The memory ceiling it runs under (memguard), if this system offers one.
     pub guard: Option<crate::memguard::Guard>,
+    /// Proton's install folder when the run goes straight into its prefix (`runinprefix`):
+    /// the prefix's copies of vkd3d-proton are brought level with it first ([`refresh_vkd3d`]).
+    pub proton: Option<PathBuf>,
 }
 
 pub fn build(cfg: &Config) -> Result<Launch> {
@@ -46,6 +49,10 @@ pub fn build_with(cfg: &Config, gpus: &[gpu::Gpu], tools: &perf::Tools) -> Resul
     let mut launch = wrap_as(cfg, plan, gpus, console)?;
     launch.env.extend(perf::env_for(&cfg.performance));
     launch.env.extend(cfg.env.clone());
+    // Memory: a light Proton log and, on 16 GB, ScarlettPort's caches cut down; never over a
+    // value the user or the process environment set.
+    let seen: BTreeMap<String, String> = std::env::vars().chain(launch.env.clone()).collect();
+    launch.env.extend(crate::memguard::run_env(crate::memguard::ram_for_run(), console, &seen));
     let mut argv = perf::wrapper(&cfg.performance, tools);
     argv.append(&mut launch.argv);
     launch.argv = argv;
@@ -69,14 +76,19 @@ fn wrap_as(cfg: &Config, plan: backends::Plan, gpus: &[gpu::Gpu], console: bool)
     let argv = if console { runner.argv_console(&plan.exe, &plan.args) } else { runner.argv(&plan.exe, &plan.args) };
     // `runinprefix` runs Wine as is: the D3D12 and DXGI overrides Proton's `run` verbs set are
     // ours to set, or the program gets Wine's d3d12 and no D3D12 device (a white, frozen window).
-    if matches!(runner, Runner::Proton(_)) && argv.get(1).is_some_and(|verb| verb == "runinprefix") {
+    let in_prefix = argv.get(1).is_some_and(|verb| verb == "runinprefix");
+    let proton = match &runner {
+        Runner::Proton(p) if in_prefix => Some(p.proton_dir.clone()),
+        _ => None,
+    };
+    if matches!(runner, Runner::Proton(_)) && in_prefix {
         let existing = env.get("WINEDLLOVERRIDES").or(base.get("WINEDLLOVERRIDES")).cloned();
         env.insert(
             "WINEDLLOVERRIDES".into(),
             crate::runners::merge_dll_overrides(existing.as_deref(), crate::runners::PROTON_PREFIX_OVERRIDE),
         );
     }
-    Ok(Launch { argv, env, cwd: cfg.data_dir(), cache: cfg.cache_dir(), prefix, guard: crate::memguard::plan() })
+    Ok(Launch { argv, env, cwd: cfg.data_dir(), cache: cfg.cache_dir(), prefix, guard: crate::memguard::plan(), proton })
 }
 
 /// Whether Jogar first prepares the shaders: ScarlettPort with "Preparar ao jogar", nothing that
@@ -101,6 +113,35 @@ pub fn prepare_shaders(cfg: &Config) -> Result<Launch> {
     Ok(launch)
 }
 
+/// Brings the vkd3d-proton DLLs in Proton's prefix `compat`/pfx level with those of the Proton
+/// in `proton`, and says what it changed. Proton copies them into the prefix only when its
+/// prefix version changes, and only through its `run` verbs: ScarlettPort runs through
+/// `runinprefix`, which copies nothing, and a newer build of the same Proton (its
+/// bleeding-edge branch, same prefix version 11.0-100) left the prefix on the old d3d12core,
+/// whose shader compiler recursed forever on seven of the title's compute programs
+/// (2026-11-29). Proton's own copies are files (or links) of the same name, overwritten here.
+pub fn refresh_vkd3d(proton: &Path, compat: &Path) -> Vec<String> {
+    let mut said = Vec::new();
+    let windows = compat.join("pfx/drive_c/windows");
+    for (arch, dest) in [("x86_64-windows", "system32"), ("i386-windows", "syswow64")] {
+        let from = proton.join("files/lib/wine/vkd3d-proton").join(arch);
+        for dll in ["d3d12.dll", "d3d12core.dll"] {
+            let (src, dst) = (from.join(dll), windows.join(dest).join(dll));
+            let Ok(new) = fs::read(&src) else { continue };
+            if !dst.parent().is_some_and(Path::is_dir) || fs::read(&dst).is_ok_and(|old| old == new) {
+                continue;
+            }
+            // A link of Proton's to its own file: replaced, not written through.
+            let _ = fs::remove_file(&dst);
+            match fs::write(&dst, &new) {
+                Ok(()) => said.push(format!("the prefix's {dest}/{dll} brought level with Proton's ({})", src.display())),
+                Err(e) => said.push(format!("could not update the prefix's {dest}/{dll}: {e}")),
+            }
+        }
+    }
+    said
+}
+
 /// The configuration checks that stop a run.
 pub fn blocking_failures(cfg: &Config) -> Vec<Check> {
     doctor::config_checks(cfg).into_iter().filter(|c| c.status == Status::Fail).collect()
@@ -116,6 +157,11 @@ impl Launch {
             fs::create_dir_all(prefix)?;
             if let Some(logs) = self.env.get("PROTON_LOG_DIR").filter(|d| !d.is_empty()) {
                 fs::create_dir_all(logs)?;
+            }
+            if let Some(proton) = &self.proton {
+                for line in refresh_vkd3d(proton, prefix) {
+                    eprintln!("# {line}");
+                }
             }
         }
         let mut argv: Vec<std::ffi::OsString> = self.argv.iter().map(Into::into).collect();
@@ -354,6 +400,22 @@ mod tests {
         cfg.backend.kind = BackendKind::Victory;
         cfg.backend.exe = Some(exe.clone());
         (cfg, game, exe, proton)
+    }
+
+    #[test]
+    fn prefix_vkd3d_follows_protons() {
+        let t = tempfile::tempdir().unwrap();
+        let (proton, compat) = (t.path().join("proton"), t.path().join("compat"));
+        let from = proton.join("files/lib/wine/vkd3d-proton/x86_64-windows");
+        let sys = compat.join("pfx/drive_c/windows/system32");
+        fs::create_dir_all(&from).unwrap();
+        fs::create_dir_all(&sys).unwrap();
+        fs::write(from.join("d3d12core.dll"), b"new").unwrap();
+        fs::write(sys.join("d3d12core.dll"), b"old").unwrap();
+        assert_eq!(refresh_vkd3d(&proton, &compat).len(), 1);
+        assert_eq!(fs::read(sys.join("d3d12core.dll")).unwrap(), b"new");
+        assert!(refresh_vkd3d(&proton, &compat).is_empty(), "level already");
+        assert!(!compat.join("pfx/drive_c/windows/syswow64/d3d12core.dll").exists(), "no folder, nothing made");
     }
 
     #[test]

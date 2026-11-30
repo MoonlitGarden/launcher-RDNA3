@@ -77,6 +77,40 @@ struct LogLine {
     line: String,
 }
 
+/// Lines a second the Log tab gets while a game runs; the launcher's own `# ...` lines always.
+const UI_LINES_PER_SECOND: u32 = 20;
+/// Characters of a line the Log tab shows.
+const UI_LINE_MAX: usize = 600;
+
+/// Which of the game's lines go to the window: [`UI_LINES_PER_SECOND`] in each second.
+#[derive(Default)]
+struct UiGate {
+    second: Option<std::time::Instant>,
+    sent: u32,
+    dropped: u32,
+}
+
+impl UiGate {
+    /// Whether `line` goes to the window now, and how many lines were held back in the second
+    /// that just ended (to be said once).
+    fn admit(&mut self, line: &str, now: std::time::Instant) -> (bool, u32) {
+        let mut said = 0;
+        if self.second.is_none_or(|s| now.duration_since(s) >= Duration::from_secs(1)) {
+            said = std::mem::take(&mut self.dropped);
+            self.second = Some(now);
+            self.sent = 0;
+        }
+        let ours = line.starts_with("# ");
+        if ours || self.sent < UI_LINES_PER_SECOND {
+            self.sent += 1;
+            (true, said)
+        } else {
+            self.dropped += 1;
+            (false, said)
+        }
+    }
+}
+
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -629,10 +663,22 @@ fn start(app: AppHandle, running: &Running, l: launch::Launch, runner: Runner, o
 
     let emit = {
         let (app, log) = (app.clone(), log.clone());
+        let gate = Arc::new(Mutex::new(UiGate::default()));
         Arc::new(move |stream: &'static str, line: String| {
             writeln!(log.lock().unwrap(), "{line}").ok();
             on_line(&app, &line);
-            let _ = app.emit("game-log", LogLine { stream, line });
+            // The window gets a share of the lines (the file gets them all): ScarlettPort writes
+            // tens of long lines a second, and every one sent to the window cost WebKit memory it
+            // kept, 2.9 GB in a 7-minute run on a 16 GB PC (2026-11-29).
+            let (pass, dropped) = gate.lock().unwrap().admit(&line, std::time::Instant::now());
+            if dropped > 0 {
+                let note = format!("— {dropped} linhas do registro omitidas aqui (estão no arquivo {}) —", launch::log_file().display());
+                let _ = app.emit("game-log", LogLine { stream: "stdout", line: note });
+            }
+            if pass {
+                let line = if line.len() > UI_LINE_MAX { format!("{}…", &line[..line.floor_char_boundary(UI_LINE_MAX)]) } else { line };
+                let _ = app.emit("game-log", LogLine { stream, line });
+            }
         })
     };
     let mut readers = Vec::new();
@@ -674,8 +720,9 @@ fn start(app: AppHandle, running: &Running, l: launch::Launch, runner: Runner, o
         }));
     }
 
-    // The game's memory (memguard's scope), every 5 s while it runs, in the log when it moved;
-    // the peaks at the end. Shows how the memory grew if the game is ended for using too much.
+    // The game's memory (memguard's scope), every second while it runs, in the log when it
+    // moved; the peaks at the end. Shows how the memory grew if the game is ended for using too
+    // much. Every second: from a game that runs to a desktop that stands still took seconds.
     if let Some(g) = guard.clone() {
         let (emit, ended) = (emit.clone(), ended.clone());
         readers.push(std::thread::spawn(move || {
@@ -705,7 +752,7 @@ fn start(app: AppHandle, running: &Running, l: launch::Launch, runner: Runner, o
                         killed = true;
                     }
                 }
-                for _ in 0..20 {
+                for _ in 0..4 {
                     if ended.load(std::sync::atomic::Ordering::SeqCst) {
                         break;
                     }

@@ -989,3 +989,7 @@ button.primary:hover { filter: brightness(1.1); }
 
 /* The outcome of a run, as the head of the report card. */
 .report .run-outcome { flex: 1 1 100%; margin: 0 0 4px; padding: 0 0 14px; background: none; border: 0; border-bottom: 1px solid var(--vi-line); border-radius: 0; }
+
+/* While a game runs, nothing animates (setRunning): the window is out of sight and every frame
+   it draws costs the game memory and time. */
+body.game-running *, body.game-running *::before, body.game-running *::after { animation: none !important; transition: none !important; }
