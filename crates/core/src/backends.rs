@@ -69,6 +69,14 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         // the game, and the performance explainer does not open by itself on a new build's first
         // start (it covered the picture for a minute, "YOUR GPU IS FULLY BUSY").
         args.extend(["--set".into(), "VICTORY_MENU_F1=0".into(), "--set".into(), "VICTORY_ADVISOR_FIRST=0".into()]);
+        // A PC of 16 GB or less: fewer shaders made at once (8 workers otherwise). The driver
+        // compiles in the game's process, up to a gigabyte each; 7 at once on 16 GB filled the
+        // memory, compiles failed (0x8007000E) and the memory guard ended the game (2026-11-30).
+        if crate::memguard::ram_for_run().is_some_and(|r| r <= 33 * crate::memguard::GIB / 2)
+            && !cfg.env.contains_key("VICTORY_PIPELINE_WORKERS")
+        {
+            args.extend(["--set".into(), format!("VICTORY_PIPELINE_WORKERS={VICTORY_LOW_RAM_WORKERS}")]);
+        }
         let env = BTreeMap::from([
             ("VICTORY_GAME_DIR".into(), to_windows(&game)),
             ("VICTORY_DATA_DIR".into(), to_windows(&cfg.data_dir())),
@@ -97,6 +105,9 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
 /// VIctory-NVIDIA's switches: `VICTORY_WINDOW_MODE` (maximized, or borderless: the same full
 /// screen as its F1 menu's FULLSCREEN), `VICTORY_WINDOW_MAX` and `VICTORY_WINDOW_TOPMOST`
 /// (SixLauncher's fork, branch sixlauncher-window: ported from ScarlettPort's lifecycle.rs).
+/// Shader workers for VIctory-NVIDIA on a PC of 16 GB or less.
+pub const VICTORY_LOW_RAM_WORKERS: usize = 3;
+
 pub fn victory_window(cfg: &Config) -> Vec<(String, String)> {
     use crate::config::WindowMode;
     let s = &cfg.scarlett;

@@ -27,7 +27,7 @@
 use std::ffi::OsString;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-const GIB: u64 = 1 << 30;
+pub const GIB: u64 = 1 << 30;
 
 /// The scope a run is put in and its ceilings, in bytes.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
