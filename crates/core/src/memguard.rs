@@ -47,6 +47,8 @@ pub struct Host {
     pub nvidia: bool,
     /// The swap is zram: what is swapped out stays in RAM, compressed.
     pub zram: bool,
+    /// Swap on a disk (a partition or a file, not zram), in bytes: what goes there leaves RAM.
+    pub disk_swap: u64,
 }
 
 /// Memory the desktop and its apps keep.
@@ -62,7 +64,15 @@ pub fn limits(host: Host) -> (u64, u64, u64) {
     let reserve = DESKTOP + if host.nvidia { NVIDIA_DRIVER } else { 0 };
     let max = ram.saturating_sub(reserve).min(ram / 4 * 3).max(2 * GIB).min(ram);
     let high = max - (max / 16).max(GIB / 2).min(max / 2);
-    let swap = if host.zram { ram / 5 } else { ram / 4 };
+    // Swap on a disk takes nothing from RAM: up to half the RAM of it (on 16 GB the game had
+    // 9.7 GB of RAM and its 3.1 GB of zram swap full when the guard ended it, 2026-11-30).
+    let swap = if host.disk_swap > 0 {
+        (ram / 5).max(host.disk_swap.min(ram / 2))
+    } else if host.zram {
+        ram / 5
+    } else {
+        ram / 4
+    };
     (high, max, swap)
 }
 
@@ -73,7 +83,22 @@ fn host() -> Option<Host> {
         ram: ram()?,
         nvidia: std::path::Path::new("/proc/driver/nvidia/version").exists(),
         zram: zram_swap(&swaps),
+        disk_swap: disk_swap(&swaps),
     })
+}
+
+/// The swap that is not zram (`/proc/swaps`, sizes in KiB), in bytes.
+fn disk_swap(swaps: &str) -> u64 {
+    swaps
+        .lines()
+        .skip(1)
+        .filter_map(|l| {
+            let mut f = l.split_whitespace();
+            let dev = f.next()?;
+            let size: u64 = f.nth(1)?.parse().ok()?;
+            (!dev.starts_with("/dev/zram")).then_some(size * 1024)
+        })
+        .sum()
 }
 
 /// Whether the active swap is zram only (`/proc/swaps`).
@@ -393,7 +418,7 @@ mod tests {
 
     #[test]
     fn the_ceiling_leaves_room_for_the_desktop_and_the_nvidia_driver() {
-        let at = |ram, nvidia, zram| limits(Host { ram, nvidia, zram });
+        let at = |ram, nvidia, zram| limits(Host { ram, nvidia, zram, disk_swap: 0 });
         // 32 GB: 75% is less than what the reserve leaves.
         assert_eq!(at(32 * GIB, true, false).1, 32 * GIB / 4 * 3);
         assert_eq!(at(32 * GIB, true, false).2, 8 * GIB);
@@ -423,6 +448,16 @@ mod tests {
         let traced = env(&[("PROTON_LOG", "1"), ("WINEDEBUG", "+seh")]);
         assert!(run_env(&traced).is_empty(), "a WINEDEBUG of the user's stays");
         assert!(run_env(&env(&[("PROTON_LOG", "0")])).is_empty());
+    }
+
+    #[test]
+    fn disk_swap_lets_the_game_swap_more() {
+        let swaps = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n/dev/zram0 partition 16044028 0 100\n/swap/swapfile file 16777212 0 10\n";
+        assert_eq!(disk_swap(swaps), 16_777_212 * 1024);
+        let host = Host { ram: 16 * GIB, nvidia: true, zram: false, disk_swap: 16 * GIB };
+        assert_eq!(limits(host).2, 8 * GIB, "half the RAM");
+        assert_eq!(limits(Host { disk_swap: 0, zram: true, ..host }).2, 16 * GIB / 5, "zram only: a fifth");
+        assert_eq!(limits(Host { disk_swap: GIB, ..host }).2, 16 * GIB / 5, "a small file: no less than before");
     }
 
     #[test]
