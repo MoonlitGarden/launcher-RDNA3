@@ -53,12 +53,17 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         if cfg.backend.console == Console::SeriesS {
             args.push("--series-s".into());
         }
-        let mut env = BTreeMap::from([
+        // The game window's settings as `--set` switches: `play` clears every `VICTORY_...`
+        // variable from its environment but a few paths (play.rs KEPT) before it puts its own
+        // settings in, so set as variables they never reached the game.
+        for (k, v) in victory_window(cfg) {
+            args.extend(["--set".into(), format!("{k}={v}")]);
+        }
+        let env = BTreeMap::from([
             ("VICTORY_GAME_DIR".into(), to_windows(&game)),
             ("VICTORY_DATA_DIR".into(), to_windows(&cfg.data_dir())),
             ("VICTORY_CACHE_DIR".into(), to_windows(&cfg.cache_dir())),
         ]);
-        env.extend(victory_window(cfg));
         return Ok(Plan { exe, args, env });
     }
     let mut args = vec!["run".into(), to_windows(game_exe), "--execute".into(), "--unimplemented".into()];
@@ -194,14 +199,15 @@ mod tests {
         cfg.backend.console = Console::SeriesS;
         let played = plan(&cfg, &game.join("bin/title.exe")).unwrap();
         assert_eq!(played.args, ["play", &paths::to_windows(&game.join("bin/title.exe")), "--series-s"], "the fork's own start");
-        assert!(!played.env.contains_key("VICTORY_WINDOW_MODE"), "windowed: nothing set");
+        assert!(!played.args.iter().any(|a| a.starts_with("VICTORY_WINDOW_")), "windowed: nothing set");
         cfg.scarlett.window_mode = crate::config::WindowMode::Borderless;
         cfg.scarlett.window_max = "1600x900".into();
         cfg.scarlett.always_on_top = true;
         let windowed = plan(&cfg, &game.join("bin/title.exe")).unwrap();
-        assert_eq!(windowed.env["VICTORY_WINDOW_MODE"], "borderless");
-        assert_eq!(windowed.env["VICTORY_WINDOW_MAX"], "1600x900");
-        assert_eq!(windowed.env["VICTORY_WINDOW_TOPMOST"], "1");
+        // As `--set` switches: `play` clears VICTORY_ variables it does not keep.
+        let sets: Vec<&str> = windowed.args.windows(2).filter(|w| w[0] == "--set").map(|w| w[1].as_str()).collect();
+        assert_eq!(sets, ["VICTORY_WINDOW_MODE=borderless", "VICTORY_WINDOW_MAX=1600x900", "VICTORY_WINDOW_TOPMOST=1"]);
+        assert!(!windowed.env.contains_key("VICTORY_WINDOW_MODE"));
         cfg.game.args = vec!["-x".into()];
         let plan = plan(&cfg, &game.join("bin/title.exe")).unwrap();
         assert_eq!(
