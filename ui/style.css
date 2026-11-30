@@ -677,10 +677,24 @@ pre#log .cmd { color: #9aa0b4; }
 .found-games { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .found-game { width: 100%; display: grid; gap: 2px; text-align: left; padding: 10px 14px; border-radius: 12px; }
 .found-game small { color: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
-/* ScarlettPort's shader preparation. */
+/* The Jogo tab's Shaders section (its progress shows in the card at the top). */
 .prep .actions { margin: 0; }
-.prep-out { margin: 10px 0 0; max-height: 9.5em; overflow: hidden; padding: 8px 12px; border-radius: 10px; background: var(--code-bg, rgba(127, 127, 127, 0.08)); color: var(--muted); font: 12px/1.45 ui-monospace, "SFMono-Regular", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.prep progress { width: 100%; height: 8px; margin-top: 10px; accent-color: var(--vi-fg); }
+
+/* The shader preparation in the card at the top: Jogar busy (a spinner), Parar beside it, and the
+   bar under the card's content. */
+.hero { flex-wrap: wrap; }
+.hero-prep { flex: 1 1 100%; order: 3; display: grid; gap: 6px; margin-top: 4px; }
+.hero-prep[hidden] { display: none; }
+.hero-prep progress { width: 100%; height: 8px; accent-color: #ff2e7e; }
+.hero-prep .status { margin: 0; color: rgba(255, 255, 255, 0.82); font-size: 13px; }
+.hero.compact .hero-prep { margin-top: 0; }
+button.big .icon-loading { display: none; }
+button.big.busy .icon-play { display: none; }
+button.big.busy .icon-loading { display: block; animation: spin 0.9s linear infinite; }
+button.big.busy:disabled { opacity: 1; cursor: progress; transform: none; }
+.hero-actions:has(#play.busy) { grid-template-columns: auto auto; align-items: center; }
+.hero-actions:has(#play.busy) .hero-blocker { grid-column: 1 / -1; }
+.hero.compact .hero-actions:has(#play.busy) { flex-direction: row; }
 
 /* -- runtime updates ------------------------------------------------------------------------- */
 
@@ -773,3 +787,5 @@ button.primary:hover { filter: brightness(1.1); }
 /* While a game runs, nothing animates (setRunning): the window is out of sight and every frame
    it draws costs the game memory and time. */
 body.game-running *, body.game-running *::before, body.game-running *::after { animation: none !important; transition: none !important; }
+/* (The preparation runs as the game does: its spinner is the one animation kept.) */
+body.game-running button.big.busy .icon-loading { animation: spin 0.9s linear infinite !important; }

@@ -100,42 +100,19 @@ fn parse_mem_total(info: &str) -> Option<u64> {
 /// pages, counted against the game's ceiling.
 pub const LIGHT_WINEDEBUG: &str = "+timestamp,+pid,+tid,+threadname,+loaddll,+mscoree";
 
-/// ScarlettPort on a PC with 16 GB of RAM or less: the kept snapshots (256 MB), DirectStorage's
-/// staging floor (256 MB) and the read-ahead cap (6 GB, Experimental) cut down, and up to 2 GB of
-/// the copies of title memory outside buffers ("windows") in the card's memory the CPU writes
-/// through a resizable BAR, with no copy of them in the PC's RAM. In the run of 2026-11-29 the
-/// copies went from 0.2 to 2.6 GB as the world loaded, 3.8 GB of RAM shared with the card that
-/// NVIDIA's driver pins (unswappable, counted in the game's scope): the game stalled at its
-/// ceiling. Without a BAR ScarlettPort keeps the copies in RAM, as before. (A 256 KiB window grid
-/// with tails, `SCARLETT_WINDOW_KB=256` and `SCARLETT_WINDOW_TAILS=1`, was tried on 2026-11-29: 7,581
-/// copies of 2.8 GB against 4,044 of 2.7 GB, no gain.)
-pub const LOW_RAM_SCARLETT: [(&str, &str); 4] = [
-    ("SCARLETT_KEEP_SNAPSHOTS_MB", "64"),
-    ("SCARLETT_DSTORAGE_STAGING_MB", "128"),
-    ("SCARLETT_PREFETCH_MB", "1024"),
-    ("SCARLETT_WINDOWS_BAR_MB", "2048"),
-    // (`SCARLETT_TEXTURE_ROOM_PERCENT=80` was tried on 2026-11-29: the driver's pinned memory
-    // grew to 3-4 GB all the same with the card not full, and the textures stopped at 2 GB
-    // with "the card has no room for more": objects stayed untextured. Not set.)
-];
-
-/// What a run adds to its environment for memory's sake, given the machine's RAM (None:
-/// unknown), whether it is ScarlettPort and the environment so far (the user's included): a
-/// light WINEDEBUG under PROTON_LOG, and [`LOW_RAM_SCARLETT`] on 16 GB or less. Nothing the
-/// environment already sets.
-pub fn run_env(ram: Option<u64>, scarlett: bool, env: &std::collections::BTreeMap<String, String>) -> Vec<(String, String)> {
+/// What a run adds to its environment for memory's sake, given the environment so far (the
+/// user's included): a light WINEDEBUG under PROTON_LOG, unless the environment sets one.
+/// (VIctory's own cuts on 16 GB are `play` switches, `backends::victory_plan`.)
+pub fn run_env(env: &std::collections::BTreeMap<String, String>) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let logging = env.get("PROTON_LOG").is_some_and(|v| !v.is_empty() && v != "0");
     if logging && !env.contains_key("WINEDEBUG") {
         out.push(("WINEDEBUG".to_owned(), LIGHT_WINEDEBUG.to_owned()));
     }
-    if scarlett && ram.is_some_and(|r| r <= 33 * GIB / 2) {
-        out.extend(LOW_RAM_SCARLETT.iter().filter(|(k, _)| !env.contains_key(*k)).map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
-    }
     out
 }
 
-/// The machine's RAM for [`run_env`]; None in tests.
+/// The machine's RAM for a run's choices (`backends`); None in tests.
 pub fn ram_for_run() -> Option<u64> {
     if cfg!(test) { None } else { ram() }
 }
@@ -439,20 +416,13 @@ mod tests {
     }
 
     #[test]
-    fn a_run_on_16_gb_gets_smaller_caches_and_a_light_proton_log() {
+    fn a_proton_log_is_a_light_one() {
         let env = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
-        let none = env(&[]);
-        assert!(run_env(Some(32 * GIB), true, &none).is_empty());
-        let low = run_env(Some(15 * GIB), true, &none);
-        assert_eq!(low.len(), LOW_RAM_SCARLETT.len());
-        assert!(run_env(Some(15 * GIB), false, &none).is_empty(), "only ScarlettPort");
-        let mine = env(&[("SCARLETT_KEEP_SNAPSHOTS_MB", "512"), ("PROTON_LOG", "1")]);
-        let out = run_env(Some(15 * GIB), true, &mine);
-        assert!(out.iter().all(|(k, _)| k != "SCARLETT_KEEP_SNAPSHOTS_MB"), "the user's value stays");
-        assert!(out.contains(&("WINEDEBUG".to_owned(), LIGHT_WINEDEBUG.to_owned())));
+        assert!(run_env(&env(&[])).is_empty());
+        assert_eq!(run_env(&env(&[("PROTON_LOG", "1")])), [("WINEDEBUG".to_owned(), LIGHT_WINEDEBUG.to_owned())]);
         let traced = env(&[("PROTON_LOG", "1"), ("WINEDEBUG", "+seh")]);
-        assert!(run_env(None, true, &traced).is_empty(), "a WINEDEBUG of the user's stays");
-        assert!(run_env(None, true, &env(&[("PROTON_LOG", "0")])).is_empty());
+        assert!(run_env(&traced).is_empty(), "a WINEDEBUG of the user's stays");
+        assert!(run_env(&env(&[("PROTON_LOG", "0")])).is_empty());
     }
 
     #[test]

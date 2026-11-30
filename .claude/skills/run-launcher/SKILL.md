@@ -50,44 +50,27 @@ $D stop
 The window is 1040x780. Tabs at y=29: Jogo x≈221, Compatibilidade x≈314, Verificação x≈433,
 Log x≈512, Status x≈571 (they shift a few px as the selected pill changes; prefer `key ctrl+N`).
 
-### Point it at a local ScarlettPort build
+### Point it at a local VIctory build
 
-Build `scarlett.exe` with `../ScarlettPort/.claude/skills/run-scarlettport/sp.sh build`, then:
+Build `victory.exe` in `../VIctory-NVIDIA` (`cargo xwin build --release --locked --target
+x86_64-pc-windows-msvc -p victory`, in a capped scope), then:
 
 ```bash
-$D cli setup --backend scarlett --backend-exe ../ScarlettPort/engine/target/x86_64-pc-windows-msvc/release/scarlett.exe --no-prefix
-$D stop; $D start; $D key ctrl+2; $D ss backend   # "Executável próprio (ScarlettPort)" is selected
+$D cli setup --backend victory --backend-exe ../VIctory-NVIDIA/target/x86_64-pc-windows-msvc/release/victory.exe --no-prefix
 ```
 
 `setup` stores the path absolute. `sixlauncher run --dry-run` prints the exact Proton command line
-and environment a run would use, without starting anything.
+and environment a run would use (`victory.exe play … --set …`), without starting anything, and
+`sixlauncher prepare-shaders --dry-run` the shader preparation's (`victory.exe preload <game>`).
 
-The ScarlettPort settings (preset, player name, game window, features) are in
-**Compatibilidade › Avançado**: `$D key ctrl+2; $D click 285 462; $D scroll 8`. A `<select>` opens
-a GTK popup on `click`; pick with `$D key Down Return` (the window saves itself 300 ms after a
-change; check `/tmp/sixlauncher-drive/home/config/sixlauncher/config.toml`).
+The game window's settings are in **Configurações › Gráficos** (`[window]` in the config), VIctory's
+F1 menu below them. A `<select>` opens a GTK popup on `click`; pick with `$D key Down Return` (the
+window saves itself 300 ms after a change; check
+`/tmp/sixlauncher-drive/home/config/sixlauncher/config.toml`).
 
-### Exercise Jogar without a game (fake title)
-
-The same fake title the core's tests use (`crates/core/src/testutil.rs`): a `MicrosoftGame.config`
-and a 512-byte PE. `scarlett.exe` prepares it (nothing to translate) and its run exits with code 1,
-so Jogar → shader preparation → game start → exit takes a few seconds:
-
-```bash
-python3 - <<'PY'
-import os, struct
-g = '/tmp/fake-title'; os.makedirs(g + '/bin', exist_ok=True)
-open(g + '/MicrosoftGame.config', 'w').write('<?xml version="1.0" encoding="utf-8"?>\n<Game configVersion="1">\n  <Identity Name="Example.TestTitle" Publisher="CN=Example" Version="1.2.3.0"/>\n  <ExecutableList>\n    <Executable Name="bin\\title.exe" TargetDeviceFamily="Scarlett" Id="Game"/>\n  </ExecutableList>\n  <ShellVisuals DefaultDisplayName="Test Title" PublisherDisplayName="Example"/>\n</Game>\n')
-d = bytearray(0x200); d[0:2] = b'MZ'; d[0x3C:0x40] = struct.pack('<I', 0x80); d[0x80:0x84] = b'PE\0\0'; d[0x84:0x86] = struct.pack('<H', 0x8664)
-open(g + '/bin/title.exe', 'wb').write(d)
-PY
-rm -rf /tmp/sixlauncher-drive/home
-$D cli setup --game /tmp/fake-title --backend scarlett --backend-exe ../ScarlettPort/engine/target/x86_64-pc-windows-msvc/release/scarlett.exe --no-prefix
-sed -i 's/^verify = true$/verify = false/' /tmp/sixlauncher-drive/home/config/sixlauncher/config.toml   # unknown exe hash
-$D start; $D key ctrl+Return; sleep 15; $D ss after-play
-cat /tmp/sixlauncher-drive/home/cache/sixlauncher/scarlett/prepared.txt   # written by the preparation
-head -1 /tmp/sixlauncher-drive/home/state/sixlauncher/last-run.log        # the last command (the game's run)
-```
+Preparar shaders (Jogo tab, or Jogar when the installed build was not prepared) runs `victory
+preload`: Jogar turns into a spinner with Parar beside it and a bar under the card's content
+(`prep.rs` parses its lines). A finished preparation writes `prepared.txt` in the cache folder.
 
 ## Run (human path)
 

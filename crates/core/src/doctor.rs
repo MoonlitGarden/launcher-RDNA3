@@ -6,12 +6,12 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Serialize;
 
 use crate::backends::{self, MACHINE_X86_64};
-use crate::config::{BackendKind, Config, RunnerKind};
+use crate::config::{BackendKind, Config};
 use crate::fixes::{self, Fix};
 use crate::runners::{self, Runner};
 use crate::{Result, gamedir, gpu, integrity, paths, perf};
@@ -272,16 +272,11 @@ pub fn check_runner(cfg: &Config) -> Vec<Check> {
     checks
 }
 
-fn exe_dir_of(exe: &Path) -> PathBuf {
-    exe.parent().unwrap_or(Path::new("/")).to_path_buf()
-}
-
 pub fn check_backend(cfg: &Config) -> Vec<Check> {
     let Some(exe) = cfg.backend_exe() else {
         let which = match cfg.backend.kind {
-            BackendKind::Victory => "victory.exe (VILinux)",
+            BackendKind::Victory => "victory.exe (VIctory)",
             BackendKind::Xcl => "xcl.exe (LinuxCL)",
-            BackendKind::Scarlett => "scarlett.exe (ScarlettPort)",
         };
         return vec![check(Status::Fail, "backend", format!("no backend executable: the Windows build of {which}")).coded("backend.none", &[("which", which.to_string())])];
     };
@@ -324,34 +319,12 @@ pub fn check_backend(cfg: &Config) -> Vec<Check> {
             ).coded(if runners::WINDOWS { "opus.missingWindows" } else { "opus.missingWine" }, &[])
         });
     }
-    // On Windows the runtime loads D3D12 from the Agility SDK folder beside it (D3D12SDKPath);
-    // under Wine and Proton, vkd3d-proton is D3D12 and the folder is not read.
-    if cfg.backend.kind == BackendKind::Scarlett && cfg.runner.kind == RunnerKind::Native {
-        let d3d12 = exe.parent().unwrap_or(Path::new("/")).join("D3D12");
-        checks.push(if d3d12.join("D3D12Core.dll").is_file() {
-            check(Status::Ok, "D3D12 Agility", d3d12.display().to_string())
+    // Without prepared shaders the game makes them as it goes: long loads and stutter.
+    if cfg.backend.kind == BackendKind::Victory && crate::backends::has_play(&exe) {
+        checks.push(if crate::prep::prepared(cfg) {
+            check(Status::Ok, "shaders", crate::prep::stamp_path(cfg).display().to_string()).coded("shaders.prepared", &[])
         } else {
-            check(
-                Status::Fail,
-                "D3D12 Agility",
-                format!("no D3D12\\D3D12Core.dll beside {}: extract the whole ScarlettPort release, D3D12 folder included", exe.display()),
-            ).coded("agility.missing", &[("path", d3d12.display().to_string())])
-        });
-    }
-    if cfg.backend.kind == BackendKind::Scarlett
-        && cfg.scarlett.upscaler == crate::config::Upscaler::Fsr
-        && !crate::scarlett::fsr_available(&exe_dir_of(&exe), &cfg.game_dir().unwrap_or_default())
-    {
-        checks.push(
-            check(Status::Warn, "FSR", "no FidelityFX DLL beside the runtime or in the game folder: FSR and frame generation stay off").coded("fsr.missing", &[]),
-        );
-    }
-    // Without prepared shaders the first runs translate them in game: long loads and stutter.
-    if cfg.backend.kind == BackendKind::Scarlett {
-        checks.push(if crate::scarlett::prepared(cfg) {
-            check(Status::Ok, "shaders", crate::scarlett::prep_cache(cfg).display().to_string()).coded("shaders.prepared", &[])
-        } else {
-            check(Status::Warn, "shaders", "not prepared for this ScarlettPort build and preset: the first run translates them in game (long loads, stutter)")
+            check(Status::Warn, "shaders", "not prepared for this VIctory build: the game makes them as it goes (long loads, stutter)")
                 .coded("shaders.unprepared", &[])
         });
     }
@@ -512,6 +485,7 @@ mod tests {
 
     use super::*;
     use crate::testutil::{self, TempHome};
+    use crate::config::RunnerKind;
 
     fn statuses(checks: &[Check]) -> std::collections::BTreeMap<String, Status> {
         checks.iter().map(|c| (c.name.clone(), c.status)).collect()

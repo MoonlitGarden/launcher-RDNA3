@@ -31,7 +31,7 @@ pub mod perf;
 pub mod protons;
 pub mod report;
 pub mod runners;
-pub mod scarlett;
+pub mod prep;
 pub mod selfupdate;
 pub mod streamline;
 pub mod update;

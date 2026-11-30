@@ -3,11 +3,11 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use sixlauncher_core::config::{self, BackendKind, Config, Console, GpuProfile, RunnerKind, ScarlettPreset};
+use sixlauncher_core::config::{self, BackendKind, Config, Console, GpuProfile, RunnerKind};
 use sixlauncher_core::doctor::{self, Status};
 use sixlauncher_core::fixes::{self, Fix};
 use sixlauncher_core::runners::{self, Runner};
-use sixlauncher_core::{gamedir, gpu, integrity, launch, paths, perf, protons, report, scarlett, update};
+use sixlauncher_core::{gamedir, gpu, integrity, launch, paths, perf, prep, protons, report, update};
 
 const HELP: &str = "\
 sixlauncher - runs an Xbox Series title you own on Linux through VIctory (VILinux)
@@ -17,10 +17,9 @@ on Windows natively (the `native` runner, the default there).
 Usage:
   sixlauncher setup [options]      write the configuration and prepare the prefix
       --game DIR                  the unpacked game folder (with MicrosoftGame.config)
-      --backend-exe FILE          victory.exe, xcl.exe or scarlett.exe (the Windows build)
-      --backend victory|xcl|scarlett  default: from the executable's name
-      --console series-x|series-s victory and scarlett
-      --scarlett-preset stable|look|experimental|custom
+      --backend-exe FILE          victory.exe or xcl.exe (the Windows build)
+      --backend victory|xcl       default: from the executable's name
+      --console series-x|series-s victory
       --runner proton|wine|native  native: Windows only
       --runner-path PATH          a Proton folder, or the wine binary
       --prefix DIR                where the prefix lives
@@ -55,22 +54,22 @@ Usage:
   sixlauncher proton use NAME|PATH select an installed Proton (empty name: the best found)
   sixlauncher proton remove NAME   delete a Proton the launcher downloaded
   sixlauncher prepare-shaders [--dry-run]
-                                  ScarlettPort: translate every shader and make the pipelines
-                                  ahead of a run (`scarlett prepare`), for the chosen preset;
-                                  a stopped run resumes where it was
+                                  VIctory: translate every shader and make the pipelines
+                                  ahead of a run (`victory preload`); a stopped run resumes
+                                  where it was
   sixlauncher find-games           look for game folders (MicrosoftGame.config) in the home
                                   folder and on mounted disks, for up to 25 s
   sixlauncher gpus                 the GPUs, the one `auto` picks, MangoHud and GameMode
   sixlauncher config               print the configuration
   sixlauncher desktop              add a menu entry that runs the game
-  sixlauncher update [victory|xcl|scarlett|best] [--build NAME]
-                                  the installed and the published builds (ScarlettPort for AMD
-                                  and other cards, VIctory-NVIDIA for NVIDIA cards, scanned on
+  sixlauncher update [victory|xcl|best] [--build NAME]
+                                  the installed and the published builds (VIctory-NVIDIA for
+                                  NVIDIA cards, VIctory-AMD for AMD cards, scanned on
                                   VirusTotal by the builder); with a backend, install its best
                                   build (--build: a project, repository or archive from the
                                   list) and use it; `best` is the recommended backend. A build
                                   VirusTotal flagged is never installed
-  sixlauncher rollback victory|xcl|scarlett [ID]
+  sixlauncher rollback victory|xcl [ID]
                                   list the builds earlier updates replaced (the last 3 are
                                   kept); with an ID (or `last`), put that build back in place
 ";
@@ -107,7 +106,7 @@ fn update_cmd(args: &[String]) -> ExitCode {
         },
         Some(other) => match BackendKind::from_name(other) {
             Some(k) => Some(k),
-            None => return fail(format!("unknown backend {other}; victory, xcl, scarlett or best")),
+            None => return fail(format!("unknown backend {other}; victory, xcl or best")),
         },
     };
     let Some(kind) = kind else {
@@ -287,7 +286,7 @@ fn use_proton(path: Option<PathBuf>) -> ExitCode {
 
 fn rollback_cmd(args: &[String]) -> ExitCode {
     let Some(kind) = args.first().and_then(|a| BackendKind::from_name(a)) else {
-        return fail("rollback victory|xcl|scarlett [ID|last]");
+        return fail("rollback victory|xcl [ID|last]");
     };
     let list = update::previous(kind);
     let Some(id) = args.get(1) else {
@@ -351,7 +350,7 @@ fn setup(args: &[String]) -> ExitCode {
                 backend_set = true;
                 cfg.backend.kind = match BackendKind::from_name(v) {
                     Some(k) => k,
-                    None => return fail("--backend is victory, xcl or scarlett"),
+                    None => return fail("--backend is victory or xcl"),
                 }
             }
             "--console" => {
@@ -359,15 +358,6 @@ fn setup(args: &[String]) -> ExitCode {
                     "series-x" => Console::SeriesX,
                     "series-s" => Console::SeriesS,
                     _ => return fail("--console is series-x or series-s"),
-                }
-            }
-            "--scarlett-preset" => {
-                cfg.scarlett.preset = match v.as_str() {
-                    "stable" => ScarlettPreset::Stable,
-                    "look" => ScarlettPreset::Look,
-                    "experimental" => ScarlettPreset::Experimental,
-                    "custom" => ScarlettPreset::Custom,
-                    _ => return fail("--scarlett-preset is stable, look, experimental or custom"),
                 }
             }
             "--runner" => {
@@ -523,9 +513,6 @@ fn run(args: &[String]) -> ExitCode {
         print!("{}", l.shell_text());
         return ExitCode::SUCCESS;
     }
-    if let Some(note) = scarlett::before_run(&cfg) {
-        eprintln!("{note}");
-    }
     let mut cmd = match l.command() {
         Ok(c) => c,
         Err(e) => return fail(e),
@@ -571,23 +558,20 @@ fn prepare_shaders(args: &[String]) -> ExitCode {
         Ok(c) => c,
         Err(e) => return fail(format!("{}: {e}", l.argv[0])),
     };
-    let mut finished = false;
     if let Some(out) = child.stdout.take() {
         for line in std::io::BufRead::lines(std::io::BufReader::new(out)).map_while(Result::ok) {
             println!("{line}");
-            finished |= matches!(scarlett::parse_prep(&line), Some(scarlett::PrepLine::Done { .. }));
         }
     }
     match child.wait() {
-        Ok(s) if s.success() && (finished || scarlett::cache_complete(&cfg)) => match scarlett::mark_prepared(&cfg) {
+        Ok(s) if s.success() => match prep::mark_prepared(&cfg) {
             Ok(()) => {
-                println!("shaders prepared in {}", scarlett::prep_cache(&cfg).display());
+                println!("shaders prepared ({})", prep::stamp_path(&cfg).display());
                 ExitCode::SUCCESS
             }
             Err(e) => fail(e),
         },
-        Ok(s) if s.success() => fail("scarlett prepare ended without `prepare done`: is this runtime older than 0.5?"),
-        Ok(s) => fail(format!("scarlett prepare failed (exit code {:?}); run it again to resume", s.code())),
+        Ok(s) => fail(format!("victory preload failed (exit code {:?}); run it again to resume", s.code())),
         Err(e) => fail(e),
     }
 }

@@ -25,7 +25,7 @@ use sixlauncher_core::launch;
 use sixlauncher_core::{gpu, notify, perf};
 use sixlauncher_core::paths;
 use sixlauncher_core::report;
-use sixlauncher_core::scarlett;
+use sixlauncher_core::prep;
 use sixlauncher_core::protons::{self, Release};
 use sixlauncher_core::runners::{self, ProtonInstall, Runner};
 use sixlauncher_core::selfupdate;
@@ -505,30 +505,34 @@ fn launch_game(app: AppHandle, running: State<Running>, config: Config, force: b
     }
     let l = launch::build(&config).map_err(err)?;
     let runner = Runner::from_config(&config).map_err(err)?;
-    if let Some(line) = scarlett::before_run(&config) {
-        let _ = app.emit("game-log", LogLine { stream: "cmd", line });
-    }
     start(app, &running, l, runner, Arc::new(|_: &AppHandle, _: &str| {}), Box::new(move |app: &AppHandle, code: Option<i32>| {
         let _ = app.emit("game-exit", code);
     }))
 }
 
-/// What `prep-exit` carries: the exit code, and whether `scarlett prepare` reached its end
-/// and the cache is now marked prepared.
+/// What `prep-exit` carries: the exit code, and whether `victory preload` finished and the
+/// installed build is now marked prepared.
 #[derive(Clone, Serialize)]
 struct PrepExit {
     code: Option<i32>,
     prepared: bool,
 }
 
-/// ScarlettPort: `scarlett prepare` for the chosen preset, in the game's place (Parar stops
-/// it). Its lines arrive as `game-log`, its progress as `prep-line` (scarlett::PrepLine), and
-/// `prep-exit` says how it ended.
-/// Whether Jogar prepares ScarlettPort's shaders before the game (launch::prepare_before_play).
+/// Whether Jogar prepares the shaders before the game (launch::prepare_before_play).
 #[tauri::command]
 fn prepare_before_play(config: Config) -> bool {
     launch::prepare_before_play(&config)
 }
+
+/// Whether the installed VIctory build prepares its shaders ahead of a run (`preload`), and
+/// whether that was done for it: (can, prepared).
+#[tauri::command]
+fn shader_prep_state(config: Config) -> (bool, bool) {
+    (launch::can_prepare(&config), prep::prepared(&config))
+}
+
+/// VIctory: `victory preload`, in the game's place (Parar stops it). Its lines arrive as
+/// `game-log`, its progress as `prep-line` (prep::PrepLine), and `prep-exit` says how it ended.
 
 #[tauri::command]
 fn prepare_shaders(app: AppHandle, running: State<Running>, config: Config) -> Result<(), String> {
@@ -537,26 +541,19 @@ fn prepare_shaders(app: AppHandle, running: State<Running>, config: Config) -> R
     }
     let l = launch::prepare_shaders(&config).map_err(err)?;
     let runner = Runner::from_config(&config).map_err(err)?;
-    let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let seen = finished.clone();
     start(
         app,
         &running,
         l,
         runner,
         Arc::new(move |app: &AppHandle, line: &str| {
-            if let Some(event) = scarlett::parse_prep(line) {
-                if matches!(event, scarlett::PrepLine::Done { .. }) {
-                    seen.store(true, std::sync::atomic::Ordering::SeqCst);
-                }
+            if let Some(event) = prep::parse(line) {
                 let _ = app.emit("prep-line", event);
             }
         }),
         Box::new(move |app: &AppHandle, code: Option<i32>| {
-            let done = finished.load(std::sync::atomic::Ordering::SeqCst);
-            // Or, when the end line never reached the launcher, the cache holding the shaders.
-            let done = done || (code == Some(0) && scarlett::cache_complete(&config));
-            let prepared = code == Some(0) && done && scarlett::mark_prepared(&config).is_ok();
+            // `preload` says nothing at its end: its exit code does.
+            let prepared = code == Some(0) && prep::mark_prepared(&config).is_ok();
             let _ = app.emit("prep-exit", PrepExit { code, prepared });
         }),
     )
@@ -785,6 +782,7 @@ fn main() {
             create_desktop_entry,
             launch_game,
             prepare_shaders,
+            shader_prep_state,
             stop_game
         ])
         .run(tauri::generate_context!())

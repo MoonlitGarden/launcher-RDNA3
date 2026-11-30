@@ -84,13 +84,8 @@ function refreshVisibility() {
   for (const el of $$(".only-not-victory")) el.hidden = backend === "victory";
   for (const el of $$(".only-xcl")) el.hidden = backend !== "xcl";
   for (const el of $$("[data-backends]")) el.hidden = !el.dataset.backends.split(" ").includes(backend);
-  const preset = $('[data-path="scarlett.preset"]').value || "stable";
-  for (const el of $$("[data-scarlett-presets]")) el.hidden = !el.dataset.scarlettPresets.split(" ").includes(preset);
-  const upscaler = $('[data-path="scarlett.upscaler"]').value;
-  for (const el of $$("[data-scarlett-upscaler]")) el.hidden = el.dataset.scarlettUpscaler !== upscaler;
-  const windowMode = $('[data-path="scarlett.window_mode"]').value || "windowed";
-  for (const el of $$("[data-scarlett-window]")) el.hidden = el.dataset.scarlettWindow !== windowMode;
-  say("#scarlett-preset-hint", `scarlett.${preset}Hint`);
+  const windowMode = $('[data-path="window.mode"]').value || "windowed";
+  for (const el of $$("[data-window-mode]")) el.hidden = el.dataset.windowMode !== windowMode;
   for (const el of $$(".only-wine")) el.hidden = runner !== "wine";
   for (const el of $$(".only-mangohud")) el.hidden = !$('[data-path="performance.mangohud"]').checked;
   for (const el of $$(".only-proton")) el.hidden = runner !== "proton";
@@ -302,7 +297,11 @@ function setRunning(running) {
   // time the game needs (the window is minimized then anyway).
   document.body.classList.toggle("game-running", running);
   if (!running) flushLog();
-  $("#play").hidden = running;
+  // While the shaders are prepared Jogar stays, busy (a spinner), with Parar beside it.
+  $("#play").hidden = running && !preparing;
+  $("#play").classList.toggle("busy", running && preparing);
+  $("#play").disabled = running && preparing;
+  say("#play-label", running && preparing ? "prep.busy" : "play");
   $("#stop").hidden = !running;
   showReadiness();
 }
@@ -444,6 +443,7 @@ let lastChecks = null;
 
 function showChecks(checks) {
   lastChecks = checks;
+  showPrepState();
   const body = $("#checks tbody");
   body.replaceChildren();
   // What needs doing first: failures, then warnings, then what passed (stable within each).
@@ -577,42 +577,25 @@ const CHECK_ACTION = {
   "vkd3d-proton": { key: "check.doRunner", go: () => goTo("compat", '[data-path="runner.vkd3d_dir"]') },
   shaders: {
     key: "prep.button",
-    go: async () => {
-      goTo("game", "#prep");
-      await startPrepare();
-    },
+    go: () => startPrepare(),
   },
 };
 
-// -- ScarlettPort's shader preparation ---------------------------------------------------------
-// `scarlett prepare` runs in the game's place (the hero's Parar stops it too); its progress
-// lines (scarlett::PrepLine) move the bar: each step is an equal share of it.
-// `scarlett prepare` has two steps (shaders, then the pipeline library); a runtime that prints
-// only its shader count stays in the first.
-let prepStep = { n: 1, steps: 2, name: "shaders" };
+// -- VIctory's shader preparation ---------------------------------------------------------------
+// `victory preload` runs in the game's place: Jogar shows a spinner, Parar beside it stops it, and
+// the bar under the card's content follows its three steps (prep.rs: shaders, pipelines, library),
+// each an equal share of it.
+let prepStep = { n: 1, steps: 3, name: "shaders" };
 let preparing = false;
-const PREP_LINES = 6;
-
-function prepOut(line) {
-  const out = $("#prep-out");
-  const lines = out.textContent ? out.textContent.split("\n") : [];
-  lines.push(line);
-  out.textContent = lines.slice(-PREP_LINES).join("\n").replace(ANSI, "");
-  out.hidden = false;
-}
 
 async function startPrepare() {
   await save();
   $("#log").replaceChildren();
-  prepStep = { n: 1, steps: 2, name: "shaders" };
+  prepStep = { n: 1, steps: 3, name: "shaders" };
   preparing = true;
-  $("#prep-out").textContent = "";
-  $("#prep-out").hidden = true;
-  $("#prep-bar").value = 0;
   $("#prep-bar").removeAttribute("value"); // indeterminate until the first progress line
-  $("#prep-bar").hidden = false;
-  $("#prep-start").hidden = true;
-  $("#prep-stop").hidden = false;
+  $("#hero-prep").hidden = false;
+  $("#prep-start").disabled = true;
   say("#prep-info", "prep.starting");
   try {
     await invoke("prepare_shaders", { config });
@@ -625,9 +608,17 @@ async function startPrepare() {
 
 function endPrepare() {
   preparing = false;
-  $("#prep-bar").hidden = true;
-  $("#prep-start").hidden = false;
-  $("#prep-stop").hidden = true;
+  $("#prep-start").disabled = false;
+  $("#play").classList.remove("busy");
+  $("#play").disabled = false;
+}
+
+// The Jogo tab's Shaders section: shown when the installed build prepares its shaders, saying
+// whether that was done for it.
+async function showPrepState() {
+  const [can, prepared] = await invoke("shader_prep_state", { config: readForm() }).catch(() => [false, false]);
+  $("#prep").hidden = !can;
+  say("#prep-state", prepared ? "prep.ready" : "prep.intro");
 }
 
 const prepWhat = (name) => {
@@ -654,9 +645,12 @@ function onPrepLine(line) {
 }
 
 async function onPrepExit({ code, prepared }) {
-  preparing = false;
-  setRunning(false);
   endPrepare();
+  setRunning(false);
+  // The bar stays a while with how it ended, then goes.
+  if (prepared) $("#prep-bar").value = 1;
+  setTimeout(() => { if (!preparing) $("#hero-prep").hidden = true; }, prepared ? 4000 : 10000);
+  showPrepState();
   if (prepared) say("#prep-info", "prep.done");
   else if (stopRequested) say("#prep-info", "prep.stopped");
   else say("#prep-info", code === 0 ? "prep.unfinished" : "prep.failed", { code: code ?? t("log.unknownCode") });
@@ -738,15 +732,11 @@ async function exportReport() {
 
 // -- shared helpers --------------------------------------------------------------------------
 
-const BACKEND_NAME = { victory: "VIctory-NVIDIA", xcl: "XCL", scarlett: "ScarlettPort" };
-// The default build: ScarlettPort from SixLauncher's fork (scarlett::DEFAULT_REPO), which the
-// builder builds on every run. It leads the build list, marked Padrão.
-const DEFAULT_REPO = "sixlauncher/scarlettport";
-const isDefault = (r, c) => r.backend === "scarlett" && (c.repo || "").toLowerCase() === DEFAULT_REPO;
+const BACKEND_NAME = { victory: "VIctory", xcl: "XCL" };
+// The build for this PC's card (VIctory-NVIDIA or VIctory-AMD), as the core picked it (`latest`).
 function defaultBuild() {
   for (const r of lastRuntimes ? lastRuntimes.backends : []) {
-    const c = (r.choices || []).find((x) => isDefault(r, x));
-    if (c) return { r, c };
+    if (r.backend === "victory" && r.latest) return { r, c: r.latest };
   }
   return null;
 }
@@ -1311,9 +1301,8 @@ function confirmTwice(button, confirmKey, action) {
   });
 }
 
-// Jogar with ScarlettPort and "Preparar ao jogar": when the preset's shaders are not prepared
-// for this build, prepare them first (on the Jogo tab, with the progress bar); onPrepExit then
-// starts the game. Only a stop (Parar) cancels the game.
+// Jogar when the shaders are not prepared for the installed build: they are prepared first (the
+// bar under the card); onPrepExit then starts the game. Only a stop (Parar) cancels the game.
 let playAfterPrep = null; // the `force` of the Jogar waiting for the preparation
 
 async function play(force, prepDone = false) {
@@ -1324,7 +1313,6 @@ async function play(force, prepDone = false) {
   await save();
   if (!prepDone && !force && (await invoke("prepare_before_play", { config }))) {
     playAfterPrep = force;
-    selectTab("game");
     try {
       await startPrepare();
     } catch (e) {
@@ -1535,10 +1523,6 @@ async function init() {
   });
   $("#run-retry").addEventListener("click", () => guarded($("#run-retry"), retryRun));
   $("#prep-start").addEventListener("click", () => guarded($("#prep-start"), startPrepare));
-  $("#prep-stop").addEventListener("click", () => {
-    stopRequested = true;
-    invoke("stop_game");
-  });
   // Every field saves when it changes (a path picked, a box ticked, a field left), so no
   // Salvar button: build and Proton choices already applied at once, and now the rest does too.
   let saveTimer = null;
@@ -1648,7 +1632,6 @@ async function init() {
 
   await listen("game-log", (ev) => {
     appendLog(ev.payload.line, ev.payload.stream);
-    if (preparing && ev.payload.line.trim()) prepOut(ev.payload.line);
   });
   await listen("prep-line", (ev) => onPrepLine(ev.payload));
   await listen("prep-exit", (ev) => onPrepExit(ev.payload));

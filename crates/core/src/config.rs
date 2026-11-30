@@ -15,28 +15,26 @@ use crate::{Error, Result};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BackendKind {
-    /// VIctory, from VILinux (Grand Theft Auto VI).
+    /// VIctory: VIctory-NVIDIA's build on NVIDIA cards, VIctory-AMD's on AMD (the default).
+    /// `scarlett` (ScarlettPort, no longer built since 2026-11-30) reads as VIctory.
+    #[default]
+    #[serde(alias = "scarlett")]
     Victory,
     /// XCL, from LinuxCL (GDK titles in general).
     Xcl,
-    /// ScarlettPort's runtime (scarlett.exe), with its D3D12 Agility folder beside it: the
-    /// default, built by SixLauncher's builder from scarlett::DEFAULT_REPO.
-    #[default]
-    Scarlett,
 }
 
 impl BackendKind {
-    pub const ALL: [BackendKind; 3] = [BackendKind::Victory, BackendKind::Xcl, BackendKind::Scarlett];
+    pub const ALL: [BackendKind; 2] = [BackendKind::Victory, BackendKind::Xcl];
 
     pub fn name(self) -> &'static str {
         match self {
             BackendKind::Victory => "victory",
             BackendKind::Xcl => "xcl",
-            BackendKind::Scarlett => "scarlett",
         }
     }
 
-    /// The backend `name` names (`victory`, `xcl`, `scarlett`).
+    /// The backend `name` names (`victory`, `xcl`).
     pub fn from_name(name: &str) -> Option<BackendKind> {
         BackendKind::ALL.into_iter().find(|k| k.name() == name)
     }
@@ -46,7 +44,6 @@ impl BackendKind {
         match self {
             BackendKind::Victory => "VIctory",
             BackendKind::Xcl => "XCL",
-            BackendKind::Scarlett => "ScarlettPort",
         }
     }
 }
@@ -133,49 +130,12 @@ impl Default for GameSection {
     }
 }
 
-/// ScarlettPort's play presets (its launcher's Stable, Look, Experimental and Custom).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ScarlettPreset {
-    /// play.ps1's plain run: the verified setup.
-    #[default]
-    Stable,
-    /// Stable plus the picture and shader-translation fixes.
-    Look,
-    /// Stable plus unproven switches; its own shader cache.
-    Experimental,
-    /// The fixed play settings plus the options below (ray tracing, stand-in light).
-    Custom,
-}
-
-/// When the keyboard and mouse prompts replace the pad's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum KbmHints {
-    Off,
-    #[default]
-    Auto,
-    Always,
-}
-
-/// Who scales the picture to the window: the runtime's default, the title's own upscaler, a
-/// plain stretch, or AMD FSR (needs a FidelityFX DLL).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Upscaler {
-    #[default]
-    Default,
-    Title,
-    Stretch,
-    Fsr,
-}
-
-/// How ScarlettPort opens the game's window (SCARLETT_WINDOW_MODE). F11 toggles borderless
-/// fullscreen in every mode.
+/// How the game's window opens (VICTORY_WINDOW_MODE). F11 toggles borderless full screen in
+/// every mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WindowMode {
-    /// As the game makes it, shrunk to the screen (and to `window_max`).
+    /// As the game makes it, shrunk to the screen (and to `[window] max`).
     #[default]
     Windowed,
     /// Maximized over the work area: the taskbar and panels stay visible.
@@ -184,92 +144,27 @@ pub enum WindowMode {
     Borderless,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum FsrQuality {
-    Native,
-    #[default]
-    Quality,
-    Balanced,
-    Performance,
-    Ultra,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// The game's window (`[window]`; before 2026-11-30 `[scarlett] window_*`, read from there
+/// when this section is missing).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ScarlettSection {
-    pub preset: ScarlettPreset,
-    /// Custom: the title's own ray-traced light (SCARLETT_RAYTRACING, SCARLETT_BVH_BUILDER).
-    pub raytracing: bool,
-    /// Custom: the stand-in light used where the title's lighting is missing.
-    pub fallback_light: bool,
-    // The runtime's features (ScarlettPort's Settings > Features), for every preset. At their
-    // defaults they set nothing, so Stable stays play.ps1's environment.
-    /// Every texture level loaded up front (SCARLETT_TEXTURES=full).
-    pub full_textures: bool,
-    pub hdr: bool,
-    /// PlayStation button prompts and pad (SCARLETT_PAD_PS).
-    pub pad_ps: bool,
-    pub rumble: bool,
-    pub rumble_strength: f32,
-    pub kbm_hints: KbmHints,
-    /// 0: the runtime's own pacing; else 30 or 60.
-    pub frame_cap: u32,
-    pub upscaler: Upscaler,
-    pub fsr_quality: FsrQuality,
-    pub fsr_sharpness: f32,
-    pub framegen: bool,
-    /// fps, frame time and the longest frame on the picture (F3 shows and hides it).
-    pub overlay: bool,
-    /// The mouse turns the camera while the game window has focus.
-    pub mouse_look: bool,
-    pub mouse_sensitivity: f32,
-    /// Copy the saves before each run (the newest scarlett::KEEP_BACKUPS are kept).
-    pub backup_saves: bool,
-    /// Jogar first prepares the shaders (`scarlett prepare`) when the preset's cache is not
-    /// prepared for this runtime build, then starts the game. The cache stays on disk, so later
-    /// runs start at once.
-    pub prepare_on_play: bool,
-    /// The console player's name (SCARLETT_GAMERTAG); empty: the runtime's default.
-    pub player_name: String,
+pub struct WindowSection {
     /// How the game's window opens.
-    pub window_mode: WindowMode,
-    /// Windowed: the largest size, `WIDTHxHEIGHT` (SCARLETT_WINDOW_MAX); empty: the screen.
-    pub window_max: String,
+    pub mode: WindowMode,
+    /// Windowed: the largest size, `WIDTHxHEIGHT` (VICTORY_WINDOW_MAX); empty: the screen.
+    pub max: String,
     /// Let the game's window stay above every other window when the game asks for it
-    /// (SCARLETT_WINDOW_TOPMOST). Off: other programs can come in front of it.
+    /// (VICTORY_WINDOW_TOPMOST). Off: other programs can come in front of it.
     pub always_on_top: bool,
 }
 
-impl Default for ScarlettSection {
-    fn default() -> Self {
-        ScarlettSection {
-            preset: ScarlettPreset::default(),
-            raytracing: false,
-            fallback_light: false,
-            full_textures: false,
-            hdr: false,
-            pad_ps: false,
-            rumble: true,
-            rumble_strength: 1.0,
-            kbm_hints: KbmHints::default(),
-            frame_cap: 0,
-            upscaler: Upscaler::default(),
-            fsr_quality: FsrQuality::default(),
-            fsr_sharpness: 0.2,
-            framegen: false,
-            overlay: false,
-            mouse_look: true,
-            mouse_sensitivity: 1.0,
-            backup_saves: true,
-            prepare_on_play: true,
-            player_name: String::new(),
-            window_mode: WindowMode::default(),
-            window_max: String::new(),
-            always_on_top: false,
-        }
-    }
+/// `WIDTHxHEIGHT` as a size; None for anything else, a zero or a size Windows cannot take.
+pub fn window_size(text: &str) -> Option<(u32, u32)> {
+    let (w, h) = text.trim().split_once(['x', 'X'])?;
+    let (w, h): (u32, u32) = (w.trim().parse().ok()?, h.trim().parse().ok()?);
+    (w > 0 && h > 0 && w <= i32::MAX as u32 && h <= i32::MAX as u32).then_some((w, h))
 }
+
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -419,8 +314,12 @@ impl Default for NotificationsSection {
 pub struct Config {
     pub game: GameSection,
     pub backend: BackendSection,
-    /// ScarlettPort's settings; read only when the backend is ScarlettPort.
-    pub scarlett: ScarlettSection,
+    /// The game's window.
+    pub window: WindowSection,
+    /// A configuration from before 2026-11-30: ScarlettPort's settings, read once for their
+    /// window settings ([`Config::from_toml`]) and not written back.
+    #[serde(rename = "scarlett", skip_serializing)]
+    legacy_scarlett: Option<toml::Table>,
     pub runner: RunnerSection,
     pub dirs: DirsSection,
     pub gpu: GpuSection,
@@ -497,7 +396,21 @@ impl Config {
     }
 
     pub fn from_toml(text: &str) -> Result<Self> {
-        toml::from_str(text).map_err(|e| Error::Config(format!("configuration: {e}")))
+        let mut cfg: Config = toml::from_str(text).map_err(|e| Error::Config(format!("configuration: {e}")))?;
+        if let Some(old) = cfg.legacy_scarlett.take()
+            && !text.lines().any(|l| l.trim() == "[window]")
+        {
+            if let Some(mode) = old.get("window_mode").and_then(|v| v.as_str()) {
+                cfg.window.mode = toml::Value::String(mode.into()).try_into().unwrap_or_default();
+            }
+            if let Some(max) = old.get("window_max").and_then(|v| v.as_str()) {
+                cfg.window.max = max.to_owned();
+            }
+            if let Some(top) = old.get("always_on_top").and_then(|v| v.as_bool()) {
+                cfg.window.always_on_top = top;
+            }
+        }
+        Ok(cfg)
     }
 
     pub fn to_toml(&self) -> Result<String> {
@@ -588,8 +501,8 @@ mod tests {
     fn missing_file_gives_defaults() {
         let h = TempHome::new();
         let cfg = load().unwrap();
-        assert_eq!((cfg.backend.kind, cfg.runner.kind), (BackendKind::Scarlett, RunnerKind::Proton));
-        assert_eq!(cfg.data_dir(), h.home().join(".local/share/sixlauncher/scarlett/data"));
+        assert_eq!((cfg.backend.kind, cfg.runner.kind), (BackendKind::Victory, RunnerKind::Proton));
+        assert_eq!(cfg.data_dir(), h.home().join(".local/share/sixlauncher/victory/data"));
         assert_eq!(cfg.prefix(), h.home().join(".local/share/sixlauncher/compatdata"));
         assert_eq!(cfg.notifications, NotificationsSection { runtimes: true, app: true });
     }
@@ -622,7 +535,17 @@ mod tests {
     fn guesses_backend_from_name() {
         assert_eq!(guess_backend(Path::new("/x/victory.exe")), Some(BackendKind::Victory));
         assert_eq!(guess_backend(Path::new("/x/XCL.EXE")), Some(BackendKind::Xcl));
-        assert_eq!(guess_backend(Path::new("/x/scarlett.exe")), Some(BackendKind::Scarlett));
+        assert_eq!(guess_backend(Path::new("/x/scarlett.exe")), None, "ScarlettPort is gone");
+    }
+
+    #[test]
+    fn a_scarlettport_configuration_keeps_its_window() {
+        let cfg = Config::from_toml("[backend]\nkind = \"scarlett\"\n\n[scarlett]\npreset = \"look\"\nwindow_mode = \"borderless\"\nwindow_max = \"1600x900\"\nalways_on_top = true\n").unwrap();
+        assert_eq!(cfg.backend.kind, BackendKind::Victory);
+        assert_eq!(cfg.window, WindowSection { mode: WindowMode::Borderless, max: "1600x900".into(), always_on_top: true });
+        let text = cfg.to_toml().unwrap();
+        assert!(!text.contains("[scarlett]") && text.contains("[window]"), "{text}");
+        assert_eq!(Config::from_toml(&text).unwrap().window, cfg.window);
         assert_eq!(guess_backend(Path::new("/x/game.exe")), None);
         assert_eq!(guess_backend(Path::new("/x/game.exe")), None);
     }

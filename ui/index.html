@@ -62,9 +62,15 @@
         <p class="sub" id="game-sub" data-i18n="hero.noGameSub">Escolha a pasta desempacotada de um jogo seu na aba Jogo.</p>
       </div>
       <div class="hero-actions">
-        <button id="play" class="primary big"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8c0 .8.9 1.3 1.6.8l10-6.4c.6-.4.6-1.2 0-1.6l-10-6.4C8.9 4.3 8 4.8 8 5.6Z"/></svg><span data-i18n="play">Jogar</span></button>
+        <button id="play" class="primary big"><svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8c0 .8.9 1.3 1.6.8l10-6.4c.6-.4.6-1.2 0-1.6l-10-6.4C8.9 4.3 8 4.8 8 5.6Z"/></svg><svg class="icon-loading" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="42 15"/></svg><span id="play-label" data-i18n="play">Jogar</span></button>
         <button id="stop" class="danger big" hidden data-i18n="stop">Parar</button>
         <p class="hero-blocker" id="play-blocker" role="status" hidden></p>
+      </div>
+      <!-- The shader preparation's progress (`victory preload`, prep.rs), under the card's content
+           while Jogar shows it is busy and Parar stops it. -->
+      <div class="hero-prep" id="hero-prep" hidden>
+        <progress id="prep-bar" max="1" value="0"></progress>
+        <p class="status" id="prep-info" role="status"></p>
       </div>
     </section>
   </div>
@@ -127,23 +133,13 @@
         <ul id="ready-list" class="ready-list"></ul>
         <p class="status ready-status" id="ready-status" role="status"></p>
       </section>
-      <!-- ScarlettPort's shader build, on the Jogo tab: `scarlett prepare` for the chosen preset,
-           its progress from the prep-line events. -->
-      <section class="readiness prep" id="prep" data-backends="scarlett" aria-labelledby="prep-title">
-        <h3 id="prep-title" data-i18n="prep.title">Shaders do ScarlettPort</h3>
+      <!-- VIctory's shaders, on the Jogo tab: `victory preload` ahead of a run; its progress shows
+           in the card at the top (#hero-prep). -->
+      <section class="readiness prep" id="prep" data-backends="victory" aria-labelledby="prep-title" hidden>
+        <h3 id="prep-title" data-i18n="prep.title">Shaders</h3>
         <div class="actions">
           <button id="prep-start" class="primary" data-i18n="prep.button">Preparar shaders</button>
-          <button id="prep-stop" class="ghost" data-i18n="prep.stop" hidden>Parar</button>
-          <span class="status" id="prep-info" role="status" data-i18n="prep.intro">Traduz todos os shaders e monta os pipelines antes de jogar, para o jogo não engasgar. Leva alguns minutos; se parar, continua de onde estava.</span>
-        </div>
-        <progress id="prep-bar" max="1" value="0" hidden></progress>
-        <!-- The runtime's last lines while it prepares (the whole output is in the Log tab). -->
-        <pre class="prep-out" id="prep-out" aria-live="off" hidden></pre>
-        <div class="toggles">
-          <label class="toggle">
-            <input type="checkbox" data-path="scarlett.prepare_on_play" data-kind="bool">
-            <span class="toggle-text"><b data-i18n="prep.onPlay">Preparar ao jogar</b> <span data-i18n="prep.onPlayHint">se os shaders não estiverem prontos para esta build e este preset, o Jogar prepara primeiro e abre o jogo em seguida; ficam salvos para as próximas vezes</span></span>
-          </label>
+          <span class="status" id="prep-state" role="status" data-i18n="prep.intro">Traduz todos os shaders e monta os pipelines antes de jogar, para o jogo não engasgar. Leva alguns minutos; se parar, continua de onde estava.</span>
         </div>
       </section>
       <details class="more">
@@ -166,8 +162,7 @@
 
     <!-- One card per part of the run: the backend, how it runs, the GPU and overlay; the
          buttons that act on all of them in a bar of their own. -->
-    <!-- Configurações: Gráficos (the backend's own picture settings: VIctory-NVIDIA's F1 menu, or
-         ScarlettPort's preset) and Compatibilidade (backend, Wine / Proton, GPU, console, overlay). -->
+    <!-- Configurações: Gráficos (the game's window, then VIctory's F1 menu) and Compatibilidade (backend, Wine / Proton, GPU, console, overlay). -->
     <section id="tab-compat" class="panel" role="tabpanel" aria-labelledby="tabbtn-compat" hidden>
       <h2 id="compat-title" data-i18n="settings.title">Configurações</h2>
       <div class="subtabs" role="tablist" data-group="settings" aria-label="Configurações">
@@ -176,20 +171,20 @@
       </div>
       <div class="subpanel" id="settings-graphics" data-group="settings" role="tabpanel" aria-labelledby="subtab-settings-graphics">
         <!-- The game's window, for both backends: how it opens, its largest size, and whether it stays
-             on top (ScarlettPort's SCARLETT_WINDOW_*, VIctory-NVIDIA's VICTORY_WINDOW_*, backends.rs). -->
-        <section class="win-settings" data-backends="victory scarlett">
+             on top (`[window]`, VICTORY_WINDOW_*, backends.rs). -->
+        <section class="win-settings" data-backends="victory">
           <div class="grid">
             <label class="field">
               <span><span data-i18n="win.mode">Janela do jogo</span> <em data-i18n="win.modeHint">(F11 alterna a tela cheia sem bordas durante o jogo)</em></span>
-              <select data-path="scarlett.window_mode">
+              <select data-path="window.mode">
                 <option value="windowed" data-i18n="win.windowed">Em janela</option>
                 <option value="maximized" data-i18n="win.maximized">Janela maximizada</option>
                 <option value="borderless" data-i18n="win.borderless">Tela cheia sem bordas</option>
               </select>
             </label>
-            <label class="field" data-scarlett-window="windowed">
+            <label class="field" data-window-mode="windowed">
               <span data-i18n="win.size">Tamanho máximo da janela</span>
-              <select data-path="scarlett.window_max">
+              <select data-path="window.max">
                 <option value="" data-i18n="win.sizeScreen">O da tela</option>
                 <option value="1280x720">1280 × 720</option>
                 <option value="1600x900">1600 × 900</option>
@@ -200,7 +195,7 @@
           </div>
           <div class="toggles">
             <label class="toggle">
-              <input type="checkbox" data-path="scarlett.always_on_top" data-kind="bool">
+              <input type="checkbox" data-path="window.always_on_top" data-kind="bool">
               <span class="toggle-text"><b data-i18n="win.onTop">Sempre por cima</b> <span data-i18n="win.onTopHint">a janela do jogo fica acima de todos os outros programas, se o jogo pedir; desligado, outros programas podem ficar na frente dela</span></span>
             </label>
           </div>
@@ -209,114 +204,6 @@
         <div data-backends="victory">
         <div id="victory-menu"></div>
         <p class="status" id="victory-menu-status" role="status"></p>
-        </div>
-        <!-- ScarlettPort's play presets, as its own launcher had them (scarlett.rs). -->
-        <div data-backends="scarlett">
-          <label class="field">
-            <span data-i18n="scarlett.preset">Preset do ScarlettPort</span>
-            <select data-path="scarlett.preset">
-              <option value="stable" data-i18n="scarlett.stable">Estável (recomendado)</option>
-              <option value="look" data-i18n="scarlett.look">Visual</option>
-              <option value="experimental" data-i18n="scarlett.experimental">Experimental</option>
-              <option value="custom" data-i18n="scarlett.custom">Personalizado</option>
-            </select>
-          </label>
-          <p class="status hint" id="scarlett-preset-hint"></p>
-          <div class="toggles" data-scarlett-presets="custom">
-            <label class="toggle">
-              <input type="checkbox" data-path="scarlett.raytracing" data-kind="bool">
-              <span class="toggle-text"><b data-i18n="scarlett.raytracing">Ray tracing</b> <span data-i18n="scarlett.raytracingHint">a luz com ray tracing do próprio jogo; pesa na GPU</span></span>
-            </label>
-            <label class="toggle">
-              <input type="checkbox" data-path="scarlett.fallback_light" data-kind="bool">
-              <span class="toggle-text"><b data-i18n="scarlett.fallbackLight">Luz substituta</b> <span data-i18n="scarlett.fallbackLightHint">ilumina onde a luz do jogo ainda não aparece; precisa de uma build que a tenha</span></span>
-            </label>
-          </div>
-          <!-- The runtime's features (ScarlettPort's Settings > Features), for every preset. -->
-          <details class="more" id="scarlett-features">
-            <summary data-i18n="feat.title">Recursos do ScarlettPort</summary>
-            <div class="toggles">
-              <label class="toggle">
-                <input type="checkbox" data-path="scarlett.full_textures" data-kind="bool">
-                <span class="toggle-text"><b data-i18n="feat.fullTextures">Texturas completas</b> <span data-i18n="feat.fullTexturesHint">carrega todos os níveis de textura de uma vez; usa mais memória de vídeo</span></span>
-              </label>
-              <label class="toggle">
-                <input type="checkbox" data-path="scarlett.hdr" data-kind="bool">
-                <span class="toggle-text"><b data-i18n="feat.hdr">HDR</b> <span data-i18n="feat.hdrHint">imagem em HDR, num monitor que tenha</span></span>
-              </label>
-              <label class="toggle">
-                <input type="checkbox" data-path="scarlett.pad_ps" data-kind="bool">
-                <span class="toggle-text"><b data-i18n="feat.padPs">Controle PlayStation</b> <span data-i18n="feat.padPsHint">botões e controle no estilo PlayStation</span></span>
-              </label>
-              <label class="toggle">
-                <input type="checkbox" data-path="scarlett.rumble" data-kind="bool">
-                <span class="toggle-text"><b data-i18n="feat.rumble">Vibração</b> <span data-i18n="feat.rumbleHint">vibração do controle</span></span>
-              </label>
-              <label class="toggle">
-                <input type="checkbox" data-path="scarlett.overlay" data-kind="bool">
-                <span class="toggle-text"><b data-i18n="feat.overlay">Painel de desempenho</b> <span data-i18n="feat.overlayHint">FPS e tempo de quadro sobre a imagem (F3 mostra e esconde)</span></span>
-              </label>
-              <label class="toggle">
-                <input type="checkbox" data-path="scarlett.mouse_look" data-kind="bool">
-                <span class="toggle-text"><b data-i18n="feat.mouseLook">Mouse move a câmera</b> <span data-i18n="feat.mouseLookHint">o mouse gira a câmera enquanto a janela do jogo está em foco</span></span>
-              </label>
-            </div>
-            <div class="grid">
-              <label class="field">
-                <span data-i18n="feat.rumbleStrength">Força da vibração</span>
-                <input type="number" min="0" max="2" step="0.1" data-path="scarlett.rumble_strength" data-kind="float">
-              </label>
-              <label class="field">
-                <span data-i18n="feat.mouseSensitivity">Sensibilidade do mouse</span>
-                <input type="number" min="0.1" max="5" step="0.1" data-path="scarlett.mouse_sensitivity" data-kind="float">
-              </label>
-              <label class="field">
-                <span data-i18n="feat.kbmHints">Dicas de teclado e mouse</span>
-                <select data-path="scarlett.kbm_hints">
-                  <option value="auto" data-i18n="feat.kbmAuto">Ao usar teclado e mouse</option>
-                  <option value="always" data-i18n="feat.kbmAlways">Sempre</option>
-                  <option value="off" data-i18n="feat.kbmOff">Nunca</option>
-                </select>
-              </label>
-              <label class="field">
-                <span data-i18n="feat.frameCap">Limite de FPS</span>
-                <select data-path="scarlett.frame_cap" data-kind="int">
-                  <option value="0" data-i18n="feat.capNone">Sem limite (ritmo do runtime)</option>
-                  <option value="30">30 FPS</option>
-                  <option value="60">60 FPS</option>
-                </select>
-              </label>
-              <label class="field">
-                <span data-i18n="feat.upscaler">Escala da imagem</span>
-                <select data-path="scarlett.upscaler">
-                  <option value="default" data-i18n="feat.upDefault">Padrão do runtime</option>
-                  <option value="title" data-i18n="feat.upTitle">Upscaler do próprio jogo</option>
-                  <option value="stretch" data-i18n="feat.upStretch">Esticar</option>
-                  <option value="fsr">AMD FSR</option>
-                </select>
-              </label>
-              <label class="field" data-scarlett-upscaler="fsr">
-                <span data-i18n="feat.fsrQuality">Qualidade do FSR</span>
-                <select data-path="scarlett.fsr_quality">
-                  <option value="native" data-i18n="feat.qNative">Nativa</option>
-                  <option value="quality" data-i18n="feat.qQuality">Qualidade</option>
-                  <option value="balanced" data-i18n="feat.qBalanced">Equilibrada</option>
-                  <option value="performance" data-i18n="feat.qPerformance">Desempenho</option>
-                  <option value="ultra" data-i18n="feat.qUltra">Ultra desempenho</option>
-                </select>
-              </label>
-              <label class="field" data-scarlett-upscaler="fsr">
-                <span data-i18n="feat.fsrSharpness">Nitidez do FSR</span>
-                <input type="number" min="0" max="1" step="0.05" data-path="scarlett.fsr_sharpness" data-kind="float">
-              </label>
-            </div>
-            <div class="toggles" data-scarlett-upscaler="fsr">
-              <label class="toggle">
-                <input type="checkbox" data-path="scarlett.framegen" data-kind="bool">
-                <span class="toggle-text"><b data-i18n="feat.framegen">Geração de quadros</b> <span data-i18n="feat.framegenHint">o FSR cria quadros intermediários; mais fluido, com um pouco mais de atraso</span></span>
-              </label>
-            </div>
-          </details>
         </div>
       </div>
       <div class="subpanel" id="settings-compat" data-group="settings" role="tabpanel" aria-labelledby="subtab-settings-compat" hidden>
@@ -328,12 +215,11 @@
           <button type="button" role="tab" class="not-windows" id="subtab-compat-overlay" data-subtab="overlay" aria-controls="compat-overlay" aria-selected="false" tabindex="-1" data-i18n="compat.tabOverlay">Overlay</button>
         </div>
         <div class="subpanel" id="compat-builds" data-group="compat" role="tabpanel" aria-labelledby="subtab-compat-builds">
-          <p class="status" id="runtimes-info" role="status" data-i18n="runtimes.intro">A build do ScarlettPort (placas AMD e outras) e a do VIctory-NVIDIA (placas NVIDIA), verificadas pelo builder no VirusTotal (uma camada de segurança, não uma garantia).</p>
+          <p class="status" id="runtimes-info" role="status" data-i18n="runtimes.intro">A build do VIctory para a sua placa (VIctory-NVIDIA nas placas NVIDIA, VIctory-AMD nas AMD), verificada pelo builder no VirusTotal (uma camada de segurança, não uma garantia).</p>
           <div id="build-detail" class="build-detail"></div>
           <select data-path="backend.kind" hidden>
             <option value="victory">VIctory</option>
             <option value="xcl">XCL</option>
-            <option value="scarlett">ScarlettPort</option>
           </select>
           <input data-path="backend.exe" hidden>
           <input type="checkbox" data-path="backend.auto" data-kind="bool" hidden>
@@ -418,7 +304,7 @@
         </div>
         <div class="subpanel" id="compat-console" data-group="compat" role="tabpanel" aria-labelledby="subtab-compat-console" hidden>
           <div class="grid">
-            <label class="field" data-backends="victory scarlett">
+            <label class="field" data-backends="victory">
               <span><span data-i18n="compat.console">Console simulado</span></span>
               <select data-path="backend.console">
                 <option value="series-x">Xbox Series X</option>
@@ -431,19 +317,6 @@
                 <option value="trap" data-i18n="compat.unimplTrap">trap: para e mostra qual foi (recomendado)</option>
                 <option value="zero" data-i18n="compat.unimplZero">zero: devolve 0 e segue</option>
               </select>
-            </label>
-          </div>
-          <!-- ScarlettPort's player: the saves' backup and the name the title shows. -->
-          <div data-backends="scarlett">
-            <div class="toggles">
-              <label class="toggle">
-                <input type="checkbox" data-path="scarlett.backup_saves" data-kind="bool">
-                <span class="toggle-text"><b data-i18n="saves.backup">Backup dos saves</b> <span data-i18n="saves.backupHint">antes de cada partida, copia os saves para save-backups, ao lado da pasta de dados; ficam os 10 mais recentes</span></span>
-              </label>
-            </div>
-            <label class="field">
-              <span><span data-i18n="scarlett.playerName">Nome do jogador</span> <em data-i18n="scarlett.playerNameHint">(até 15 caracteres; vazio: o padrão do runtime)</em></span>
-              <input data-path="scarlett.player_name" maxlength="15" autocomplete="off">
             </label>
           </div>
         </div>

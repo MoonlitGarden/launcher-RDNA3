@@ -165,7 +165,6 @@ impl Manifest {
         match kind {
             BackendKind::Victory => self.victory.as_ref(),
             BackendKind::Xcl => self.xcl.as_ref(),
-            BackendKind::Scarlett => self.scarlett.as_ref(),
         }
     }
 
@@ -217,7 +216,6 @@ pub fn exe_name(kind: BackendKind) -> &'static str {
     match kind {
         BackendKind::Victory => "victory.exe",
         BackendKind::Xcl => "xcl.exe",
-        BackendKind::Scarlett => "scarlett.exe",
     }
 }
 
@@ -232,7 +230,6 @@ fn commit_file(kind: BackendKind) -> &'static str {
     match kind {
         BackendKind::Victory => "VICTORY_COMMIT.txt",
         BackendKind::Xcl => "XCL_COMMIT.txt",
-        BackendKind::Scarlett => "SCARLETT_COMMIT.txt",
     }
 }
 

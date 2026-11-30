@@ -45,24 +45,20 @@ pub fn build_with(cfg: &Config, gpus: &[gpu::Gpu], tools: &perf::Tools) -> Resul
     let info = gamedir::inspect(&game_dir)?;
     let game_exe = gamedir::resolve_exe(&info)?;
     let plan = backends::plan(cfg, &game_exe)?;
-    // ScarlettPort's runtime is a console program: through Proton's steam.exe it gets a Wine
-    // console window of its own and the Log tab stays empty. In the prefix directly its output
-    // comes to the launcher, as `scarlett prepare`'s does.
-    // VIctory's `play` (the NVIDIA fork's own start: its settings, the F1 menu's file, DLSS)
-    // prints its log the same way.
+    // VIctory is a console program: through Proton's steam.exe it gets a Wine console window of
+    // its own and the Log tab stays empty. In the prefix directly its output (`play`'s log, the
+    // F1 menu's file, DLSS) comes to the launcher.
     use crate::config::BackendKind;
-    let scarlett = cfg.backend.kind == BackendKind::Scarlett;
-    let console = scarlett || cfg.backend.kind == BackendKind::Victory;
+    let console = cfg.backend.kind == BackendKind::Victory;
     let mut launch = wrap_as(cfg, plan, gpus, console)?;
     if cfg.backend.kind == BackendKind::Victory && launch.prefix.is_some() && !cfg!(test) && crate::streamline::wanted(cfg) {
         launch.streamline = Some((crate::streamline::home(cfg), cfg.cache_dir()));
     }
     launch.env.extend(perf::env_for(&cfg.performance));
     launch.env.extend(cfg.env.clone());
-    // Memory: a light Proton log and, on 16 GB, ScarlettPort's caches cut down; never over a
-    // value the user or the process environment set.
+    // Memory: a light Proton log, never over a value the user or the process environment set.
     let seen: BTreeMap<String, String> = std::env::vars().chain(launch.env.clone()).collect();
-    launch.env.extend(crate::memguard::run_env(crate::memguard::ram_for_run(), scarlett, &seen));
+    launch.env.extend(crate::memguard::run_env(&seen));
     let mut argv = perf::wrapper(&cfg.performance, tools);
     argv.append(&mut launch.argv);
     launch.argv = argv;
@@ -105,24 +101,25 @@ fn wrap_as(cfg: &Config, plan: backends::Plan, gpus: &[gpu::Gpu], console: bool)
     Ok(Launch { argv, env, cwd: cfg.data_dir(), cache: cfg.cache_dir(), prefix, guard: crate::memguard::plan(), proton, streamline: None })
 }
 
-/// Whether Jogar first prepares the shaders: ScarlettPort with "Preparar ao jogar", nothing that
-/// stops a run (the refusal comes first), and the preset's cache not prepared for this build.
-pub fn prepare_before_play(cfg: &Config) -> bool {
-    cfg.backend.kind == crate::config::BackendKind::Scarlett
-        && cfg.scarlett.prepare_on_play
-        && blocking_failures(cfg).is_empty()
-        && !crate::scarlett::prepared(cfg)
+/// Whether VIctory's shaders can be prepared ahead of a run: its build has `preload` (VIctory-
+/// NVIDIA's; the same build as `play`, [`backends::has_play`]).
+pub fn can_prepare(cfg: &Config) -> bool {
+    cfg.backend.kind == crate::config::BackendKind::Victory && cfg.backend_exe().is_some_and(|e| e.is_file() && backends::has_play(&e))
 }
 
-/// ScarlettPort's shader preparation (`scarlett prepare`), through the same runner and GPU as a
-/// run but without MangoHud or GameMode: there is no game window.
+/// Whether Jogar first prepares the shaders: a build that can, nothing that stops a run (the
+/// refusal comes first), and no preparation finished for the installed build.
+pub fn prepare_before_play(cfg: &Config) -> bool {
+    can_prepare(cfg) && blocking_failures(cfg).is_empty() && !crate::prep::prepared(cfg)
+}
+
+/// VIctory's shader preparation (`victory preload`), through the same runner and GPU as a run but
+/// without MangoHud or GameMode: there is no game window.
 pub fn prepare_shaders(cfg: &Config) -> Result<Launch> {
-    if cfg.backend.kind != crate::config::BackendKind::Scarlett {
-        return Err(Error::Config("only ScarlettPort prepares its shaders ahead of a run".into()));
+    if !can_prepare(cfg) {
+        return Err(Error::Config("this VIctory build does not prepare its shaders ahead of a run".into()));
     }
-    let jobs = crate::scarlett::jobs(std::thread::available_parallelism().map_or(4, |n| n.get()), crate::scarlett::free_mb());
-    let mut launch = wrap_as(cfg, backends::scarlett_prepare_plan(cfg, jobs)?, &gpu::list(), true)?;
-    launch.cache = crate::scarlett::prep_cache(cfg);
+    let mut launch = wrap_as(cfg, backends::victory_prepare_plan(cfg)?, &gpu::list(), true)?;
     launch.env.extend(cfg.env.clone());
     Ok(launch)
 }
@@ -552,50 +549,36 @@ mod tests {
     }
 
     #[test]
-    fn jogar_prepares_scarlettport_shaders_only_when_needed() {
+    fn jogar_prepares_the_shaders_only_when_needed() {
         let h = TempHome::new();
         let (mut cfg, ..) = victory_config(&h);
-        assert!(!prepare_before_play(&cfg), "VIctory has no shaders to prepare");
-        cfg.backend.kind = crate::config::BackendKind::Scarlett;
-        cfg.backend.exe = Some(testutil::fake_pe(&h.path().join("rt/scarlett.exe"), 0x8664));
         assert!(blocking_failures(&cfg).is_empty(), "{:?}", blocking_failures(&cfg));
         assert!(prepare_before_play(&cfg), "not prepared yet");
-        cfg.scarlett.prepare_on_play = false;
-        assert!(!prepare_before_play(&cfg), "option off");
-        cfg.scarlett.prepare_on_play = true;
-        crate::scarlett::mark_prepared(&cfg).unwrap();
-        assert!(!prepare_before_play(&cfg), "prepared: the cache on disk is used");
-        // A new runtime build (another size): prepared again.
+        crate::prep::mark_prepared(&cfg).unwrap();
+        assert!(!prepare_before_play(&cfg), "prepared for this build");
+        // A new build (another size): prepared again.
         let mut exe = fs::OpenOptions::new().append(true).open(cfg.backend.exe.as_ref().unwrap()).unwrap();
         std::io::Write::write_all(&mut exe, b"new build").unwrap();
-        assert!(prepare_before_play(&cfg), "another runtime build");
+        assert!(prepare_before_play(&cfg), "another build");
         cfg.game.dir = None;
         assert!(!prepare_before_play(&cfg), "a run that cannot start is refused first");
     }
 
     #[test]
-    fn scarlettport_runs_in_the_prefix_and_writes_to_the_log() {
+    fn victory_runs_in_the_prefix_and_writes_to_the_log() {
         let h = TempHome::new();
-        let (mut cfg, game, ..) = victory_config(&h);
-        cfg.backend.kind = crate::config::BackendKind::Scarlett;
-        cfg.backend.exe = Some(testutil::fake_pe(&h.path().join("rt/scarlett.exe"), 0x8664));
+        let (mut cfg, ..) = victory_config(&h);
         let pfx = cfg.prefix().join("pfx");
         fs::create_dir_all(&pfx).unwrap();
         fs::write(pfx.join("system.reg"), "").unwrap();
-        let launch = build_with(&cfg, &[], &perf::Tools::default()).unwrap();
-        let argv = launch.argv;
-        assert_eq!(argv[1], "runinprefix");
-        // Proton's `run` verbs would make these native; `runinprefix` leaves them to us.
-        assert!(launch.env["WINEDLLOVERRIDES"].starts_with("d3d12,d3d12core,dxgi=n,b"));
-        assert!(prepare_shaders(&cfg).unwrap().env["WINEDLLOVERRIDES"].starts_with("d3d12,d3d12core,dxgi=n,b"));
-        assert!(argv.contains(&paths::to_windows(&game.join("bin/title.exe"))));
-        cfg.backend.kind = crate::config::BackendKind::Victory;
-        cfg.backend.exe = Some(testutil::fake_pe(&h.path().join("v/victory.exe"), 0x8664));
         cfg.game.args.clear();
         let victory = build_with(&cfg, &[], &perf::Tools::default()).unwrap();
-        assert_eq!(victory.argv[1], "runinprefix", "VIctory's `play` writes to the log too");
+        assert_eq!(victory.argv[1], "runinprefix", "VIctory's `play` writes to the log");
         assert!(victory.argv.iter().any(|a| a == "play"));
         assert!(victory.env["WINEDLLOVERRIDES"].starts_with("d3d12,d3d12core,dxgi=n,b"));
+        let prep = prepare_shaders(&cfg).unwrap();
+        assert!(prep.argv.iter().any(|a| a == "preload"));
+        assert!(prep.env["WINEDLLOVERRIDES"].starts_with("d3d12,d3d12core,dxgi=n,b"));
     }
 
     #[test]

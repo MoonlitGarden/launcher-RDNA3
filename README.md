@@ -10,7 +10,7 @@ on Windows, where the ports run natively, and (experimentally) on Apple Silicon 
 It relies on two outside services:
 
 - **[builder](https://github.com/SixLauncher/builder)** builds SixLauncher's two backends for Windows:
-  ScarlettPort (AMD and other cards) and VIctory-NVIDIA (NVIDIA cards). SixLauncher picks the one for
+  VIctory-NVIDIA (NVIDIA cards) and VIctory-AMD (AMD cards). SixLauncher picks the one for
   your graphics card by itself.
 - **[VirusTotal](https://www.virustotal.com/)** scans every build before it is published. The result
   ships with the build as JSON, and SixLauncher checks that JSON before it installs anything.
@@ -45,7 +45,7 @@ It relies on two outside services:
 
 | What | Where |
 |---|---|
-| Installs and updates, by itself, the backend for your graphics card (VIctory-NVIDIA on NVIDIA, ScarlettPort on the others), built by SixLauncher Builder and scanned on VirusTotal there | **Compatibility › Builds**, `sixlauncher update` |
+| Installs and updates, by itself, the backend for your graphics card (VIctory-NVIDIA on NVIDIA, VIctory-AMD on AMD), built by SixLauncher Builder and scanned on VirusTotal there | **Compatibility › Builds**, `sixlauncher update` |
 | Checks every download: size, SHA-256, that the binaries are the ones VirusTotal scanned and that none was flagged | when installing |
 | Finds `gta6.exe` in the game folder and always checks it against the known SHA-256 | **Game**, `sixlauncher verify` |
 | Finds Steam's Proton (or GE-Proton), or uses the system's Wine with vkd3d-proton | **Compatibility** |
@@ -67,8 +67,8 @@ The two port families ("backends"):
 | `victory` | [VIctory](https://github.com/Marvisak/VIctory) and its forks | a runtime made for Grand Theft Auto VI |
 | `xcl` | [XCL](https://github.com/xcl-dev/xcl) | a general layer for Xbox GDK titles, which also runs GTA VI |
 
-SixLauncher Builder builds ScarlettPort and VIctory-NVIDIA. SixLauncher uses VIctory-NVIDIA on an
-NVIDIA card and ScarlettPort on every other, and installs and updates that build by itself: there is
+SixLauncher Builder builds VIctory-NVIDIA and VIctory-AMD. SixLauncher uses VIctory-NVIDIA on an
+NVIDIA card and VIctory-AMD on an AMD one, and installs and updates that build by itself: there is
 nothing to pick.
 
 ## Game check (SHA-256)
@@ -241,7 +241,7 @@ nothing to install). On Windows the ports are what they already are, Windows pro
 3. **Game tab:** click **Browse…** and pick the **unpacked** folder of your copy of GTA VI.
    SixLauncher finds `gta6.exe` in it and checks its SHA-256. Add arguments if needed and click **Save**.
 4. **Compatibility › Builds:** nothing to do. SixLauncher picks the backend for your graphics card
-   (VIctory-NVIDIA on NVIDIA, ScarlettPort on the others), downloads its build, checks it and keeps it
+   (VIctory-NVIDIA on NVIDIA, VIctory-AMD on AMD), downloads its build, checks it and keeps it
    up to date; the tab shows which one runs and its VirusTotal result from the builder.
 5. **Still in Compatibility:** choose Proton (or Wine and the vkd3d-proton folder) and click **Prepare
    prefix**.
@@ -440,7 +440,7 @@ macOS `.dmg` and `sixlauncher-macos-arm64.tar.gz`, the Windows `SixLauncher_<ver
 
 **VIctory and XCL builds.** The launcher downloads them from SixLauncher Builder's `runtimes` release
 (`SIXLAUNCHER_RUNTIMES_URL` changes the address). Its `runtimes.json` holds, for each build, the file,
-size, SHA-256, repository, commit and VirusTotal result; `victory` and `scarlett` are
+size, SHA-256, repository, commit, card and VirusTotal result; `victory` and `xcl` name
 the build of each family and `builds` lists them all. The archives are uploaded first and
 `runtimes.json` last, so the launcher never sees a manifest naming a file that does not exist yet.
 Each archive holds the executable at its root (XCL's with DXC and `opus.dll` next to it, which

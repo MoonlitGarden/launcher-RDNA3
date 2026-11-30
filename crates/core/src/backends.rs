@@ -1,5 +1,5 @@
-//! The compatibility layers SixLauncher starts: VIctory (VILinux), XCL (LinuxCL) and
-//! ScarlettPort's runtime.
+//! The compatibility layers SixLauncher starts: VIctory (VIctory-NVIDIA's build on NVIDIA cards,
+//! VIctory-AMD's on AMD) and XCL (LinuxCL).
 //!
 //! Each one is a Windows executable built from its repository. This module
 //! turns the configuration into the command line and environment each one
@@ -10,9 +10,6 @@
 //! * XCL: `xcl.exe run <game folder> [-- title args]` with `XCL_DATA_ROOT`,
 //!   `XCL_DXC_DIR` (DXC's `dxcompiler.dll` + `dxil.dll`) and `XCL_OPUS_DIR`
 //!   (`opus.dll`: under Wine there is no Media Foundation Opus decoder).
-//! * ScarlettPort: `scarlett.exe run <title exe> --execute [--console series-s]
-//!   [-- title args]` with `SCARLETT_GAME_DIR`, `SCARLETT_CACHE_DIR`, `SCARLETT_DATA_DIR`
-//!   (the saves, outside the prefix) and the preset's switches ([`crate::scarlett`]).
 //!
 //! Every path goes through [`paths::to_windows`], because Wine hands arguments
 //! and environment variables to the program unchanged.
@@ -37,7 +34,7 @@ pub struct Plan {
 }
 
 fn require(cfg: &Config) -> Result<(PathBuf, PathBuf)> {
-    let exe = cfg.backend_exe().ok_or_else(|| Error::Config("no backend executable (victory.exe, xcl.exe or scarlett.exe) is set".into()))?;
+    let exe = cfg.backend_exe().ok_or_else(|| Error::Config("no backend executable (victory.exe or xcl.exe) is set".into()))?;
     let game = cfg.game_dir().ok_or_else(|| Error::Game("no game folder is set".into()))?;
     Ok((exe, game))
 }
@@ -70,19 +67,19 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         // the game, and the performance explainer does not open by itself on a new build's first
         // start (it covered the picture for a minute, "YOUR GPU IS FULLY BUSY").
         args.extend(["--set".into(), "VICTORY_MENU_F1=0".into(), "--set".into(), "VICTORY_ADVISOR_FIRST=0".into()]);
+        // The shaders are the launcher's to prepare (Preparar shaders, `victory preload`, with its
+        // bar): `play`'s own preload on a new build's first start is skipped (a warm-up of 0
+        // seconds is no restart either, play.rs).
+        args.extend(["--set".into(), "VICTORY_WARMUP_RESTART=0".into()]);
         // A PC of 16 GB or less: fewer shaders made at once (8 workers otherwise). The driver
         // compiles in the game's process, up to a gigabyte each; 7 at once on 16 GB filled the
         // memory, compiles failed (0x8007000E) and the memory guard ended the game (2026-11-30).
-        if crate::memguard::ram_for_run().is_some_and(|r| r <= 33 * crate::memguard::GIB / 2)
-            && !cfg.env.contains_key("VICTORY_PIPELINE_WORKERS")
-        {
+        if low_ram() && !cfg.env.contains_key("VICTORY_PIPELINE_WORKERS") {
             args.extend(["--set".into(), format!("VICTORY_PIPELINE_WORKERS={VICTORY_LOW_RAM_WORKERS}")]);
         }
         // The first start's preload, the same: it warmed pipelines in 16 processes of up to a
         // gigabyte each on 16 GB (2026-11-30).
-        if crate::memguard::ram_for_run().is_some_and(|r| r <= 33 * crate::memguard::GIB / 2)
-            && !cfg.env.contains_key("VICTORY_PRELOAD_JOBS")
-        {
+        if low_ram() && !cfg.env.contains_key("VICTORY_PRELOAD_JOBS") {
             args.extend(["--set".into(), format!("VICTORY_PRELOAD_JOBS={VICTORY_LOW_RAM_PRELOAD_JOBS}")]);
         }
         let env = BTreeMap::from([
@@ -101,11 +98,47 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         args.push("--".into());
         args.extend(cfg.game.args.iter().cloned());
     }
-    let env = BTreeMap::from([
+    let mut env = BTreeMap::from([
         ("VICTORY_GAME_DIR".into(), to_windows(&game)),
         ("VICTORY_DATA_DIR".into(), to_windows(&cfg.data_dir())),
         ("VICTORY_CACHE_DIR".into(), to_windows(&cfg.cache_dir())),
     ]);
+    // `run` keeps its environment: the same switches `play` gets as `--set` (VIctory-AMD's build).
+    env.extend(victory_window(cfg));
+    env.extend([
+        ("VICTORY_FULLSCREEN".to_owned(), String::new()),
+        ("VICTORY_NOTICE".to_owned(), "log".to_owned()),
+        ("VICTORY_MENU_F1".to_owned(), "0".to_owned()),
+        ("VICTORY_ADVISOR_FIRST".to_owned(), "0".to_owned()),
+    ]);
+    if low_ram() && !cfg.env.contains_key("VICTORY_PIPELINE_WORKERS") {
+        env.insert("VICTORY_PIPELINE_WORKERS".into(), VICTORY_LOW_RAM_WORKERS.to_string());
+    }
+    Ok(Plan { exe, args, env })
+}
+
+/// A PC of 16 GB of RAM or less.
+fn low_ram() -> bool {
+    crate::memguard::ram_for_run().is_some_and(|r| r <= 33 * crate::memguard::GIB / 2)
+}
+
+/// `victory.exe preload <game folder>` with a run's environment (the same cache and data
+/// folders), [`crate::prep::jobs`] processes at a time on a small PC: the launcher's Preparar
+/// shaders.
+pub fn victory_prepare_plan(cfg: &Config) -> Result<Plan> {
+    let (exe, game) = require(cfg)?;
+    let args = vec!["preload".into(), to_windows(&game)];
+    let mut env = BTreeMap::from([
+        ("VICTORY_GAME_DIR".into(), to_windows(&game)),
+        ("VICTORY_DATA_DIR".into(), to_windows(&cfg.data_dir())),
+        ("VICTORY_CACHE_DIR".into(), to_windows(&cfg.cache_dir())),
+    ]);
+    if let Some(n) = crate::prep::jobs().filter(|_| !cfg.env.contains_key("VICTORY_PRELOAD_JOBS")) {
+        env.insert("VICTORY_PRELOAD_JOBS".into(), n.to_string());
+    }
+    if low_ram() && !cfg.env.contains_key("VICTORY_PIPELINE_WORKERS") {
+        env.insert("VICTORY_PIPELINE_WORKERS".into(), VICTORY_LOW_RAM_WORKERS.to_string());
+    }
     Ok(Plan { exe, args, env })
 }
 
@@ -119,25 +152,24 @@ pub fn has_play(exe: &Path) -> bool {
     !(amd_card || amd_repo)
 }
 
-/// The game window's settings (shared with ScarlettPort's, `[scarlett]` window_*) as
-/// VIctory-NVIDIA's switches: `VICTORY_WINDOW_MODE` (maximized, or borderless: the same full
-/// screen as its F1 menu's FULLSCREEN), `VICTORY_WINDOW_MAX` and `VICTORY_WINDOW_TOPMOST`
-/// (SixLauncher's fork, branch sixlauncher-window: ported from ScarlettPort's lifecycle.rs).
 /// Shader workers for VIctory-NVIDIA on a PC of 16 GB or less.
 pub const VICTORY_LOW_RAM_WORKERS: usize = 3;
 /// Preload processes (and translation threads) for VIctory-NVIDIA on a PC of 16 GB or less.
 pub const VICTORY_LOW_RAM_PRELOAD_JOBS: usize = 4;
 
+/// The game window's settings (`[window]`) as VIctory's switches: `VICTORY_WINDOW_MODE`
+/// (maximized, or borderless over the monitor), `VICTORY_WINDOW_MAX` and
+/// `VICTORY_WINDOW_TOPMOST` (SixLauncher's forks, `lifecycle.rs`).
 pub fn victory_window(cfg: &Config) -> Vec<(String, String)> {
     use crate::config::WindowMode;
-    let s = &cfg.scarlett;
+    let s = &cfg.window;
     let mut env = Vec::new();
-    match s.window_mode {
+    match s.mode {
         WindowMode::Windowed => {}
         WindowMode::Maximized => env.push(("VICTORY_WINDOW_MODE".into(), "maximized".into())),
         WindowMode::Borderless => env.push(("VICTORY_WINDOW_MODE".into(), "borderless".into())),
     }
-    if let Some((w, h)) = crate::scarlett::window_size(&s.window_max) {
+    if let Some((w, h)) = crate::config::window_size(&s.max) {
         env.push(("VICTORY_WINDOW_MAX".into(), format!("{w}x{h}")));
     }
     if s.always_on_top {
@@ -167,39 +199,10 @@ pub fn xcl_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
     Ok(Plan { exe, args, env })
 }
 
-pub fn scarlett_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
-    let (exe, game) = require(cfg)?;
-    let mut args = vec!["run".into(), to_windows(game_exe), "--execute".into()];
-    if cfg.backend.console != Console::SeriesX {
-        args.extend(["--console".into(), cfg.backend.console.arg().into()]);
-    }
-    if !cfg.game.args.is_empty() {
-        args.push("--".into());
-        args.extend(cfg.game.args.iter().cloned());
-    }
-    let cache = crate::scarlett::cache_for(cfg.scarlett.preset, &cfg.cache_dir());
-    let fsr = crate::scarlett::fsr_available(exe.parent().unwrap_or(Path::new("/")), &game);
-    let mut env: BTreeMap<String, String> = crate::scarlett::run_env(&cfg.scarlett, &to_windows(&game), &to_windows(&cache), fsr).into_iter().map(|(k, v)| (k.to_string(), v)).collect();
-    env.insert("SCARLETT_DATA_DIR".into(), to_windows(&cfg.data_dir()));
-    Ok(Plan { exe, args, env })
-}
-
-/// `scarlett.exe prepare --jobs N` with the preset's environment, so the shaders land in the
-/// cache the preset's runs read, translated under the same switches.
-pub fn scarlett_prepare_plan(cfg: &Config, jobs: usize) -> Result<Plan> {
-    let (exe, game) = require(cfg)?;
-    let args = vec!["prepare".into(), "--jobs".into(), jobs.max(1).to_string()];
-    let cache = crate::scarlett::prep_cache(cfg);
-    let mut env: BTreeMap<String, String> = crate::scarlett::env(&cfg.scarlett, &to_windows(&game), &to_windows(&cache)).into_iter().map(|(k, v)| (k.to_string(), v)).collect();
-    env.insert("SCARLETT_DATA_DIR".into(), to_windows(&cfg.data_dir()));
-    Ok(Plan { exe, args, env })
-}
-
 pub fn plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
     match cfg.backend.kind {
         BackendKind::Victory => victory_plan(cfg, game_exe),
         BackendKind::Xcl => xcl_plan(cfg, game_exe),
-        BackendKind::Scarlett => scarlett_plan(cfg, game_exe),
     }
 }
 
@@ -262,17 +265,17 @@ mod tests {
         let played = plan(&cfg, &game.join("bin/title.exe")).unwrap();
         assert_eq!(
             played.args,
-            ["play", &paths::to_windows(&game.join("bin/title.exe")), "--series-s", "--set", "VICTORY_FULLSCREEN=", "--set", "VICTORY_NOTICE=log", "--set", "VICTORY_MENU_F1=0", "--set", "VICTORY_ADVISOR_FIRST=0"],
+            ["play", &paths::to_windows(&game.join("bin/title.exe")), "--series-s", "--set", "VICTORY_FULLSCREEN=", "--set", "VICTORY_NOTICE=log", "--set", "VICTORY_MENU_F1=0", "--set", "VICTORY_ADVISOR_FIRST=0", "--set", "VICTORY_WARMUP_RESTART=0"],
             "the fork's own start, its start notice to the log"
         );
         assert!(!played.args.iter().any(|a| a.starts_with("VICTORY_WINDOW_")), "windowed: nothing set");
-        cfg.scarlett.window_mode = crate::config::WindowMode::Borderless;
-        cfg.scarlett.window_max = "1600x900".into();
-        cfg.scarlett.always_on_top = true;
+        cfg.window.mode = crate::config::WindowMode::Borderless;
+        cfg.window.max = "1600x900".into();
+        cfg.window.always_on_top = true;
         let windowed = plan(&cfg, &game.join("bin/title.exe")).unwrap();
         // As `--set` switches: `play` clears VICTORY_ variables it does not keep.
         let sets: Vec<&str> = windowed.args.windows(2).filter(|w| w[0] == "--set").map(|w| w[1].as_str()).collect();
-        assert_eq!(sets, ["VICTORY_WINDOW_MODE=borderless", "VICTORY_WINDOW_MAX=1600x900", "VICTORY_WINDOW_TOPMOST=1", "VICTORY_FULLSCREEN=", "VICTORY_NOTICE=log", "VICTORY_MENU_F1=0", "VICTORY_ADVISOR_FIRST=0"]);
+        assert_eq!(sets, ["VICTORY_WINDOW_MODE=borderless", "VICTORY_WINDOW_MAX=1600x900", "VICTORY_WINDOW_TOPMOST=1", "VICTORY_FULLSCREEN=", "VICTORY_NOTICE=log", "VICTORY_MENU_F1=0", "VICTORY_ADVISOR_FIRST=0", "VICTORY_WARMUP_RESTART=0"]);
         assert!(!windowed.env.contains_key("VICTORY_WINDOW_MODE"));
         cfg.game.args = vec!["-x".into()];
         let plan = plan(&cfg, &game.join("bin/title.exe")).unwrap();
@@ -283,6 +286,8 @@ mod tests {
         assert_eq!(plan.env["VICTORY_GAME_DIR"], paths::to_windows(&game));
         assert!(plan.env["VICTORY_DATA_DIR"].starts_with("Z:\\"));
         assert!(plan.env["VICTORY_CACHE_DIR"].ends_with("\\sixlauncher\\victory"));
+        assert_eq!(plan.env["VICTORY_WINDOW_MODE"], "borderless", "`run` keeps its environment: the switches go there");
+        assert_eq!(plan.env["VICTORY_NOTICE"], "log");
     }
 
     #[test]
@@ -299,39 +304,13 @@ mod tests {
     }
 
     #[test]
-    fn scarlett_command_line() {
+    fn victory_prepare_command_line() {
         let h = TempHome::new();
-        let (mut cfg, game) = cfg(&h);
-        cfg.backend.kind = BackendKind::Scarlett;
-        cfg.backend.exe = Some(h.path().join("b/scarlett.exe"));
-        cfg.backend.console = Console::SeriesS;
-        let exe = game.join("game_scarlett_master.exe");
-        let plan = plan(&cfg, &exe).unwrap();
-        assert_eq!(plan.args, ["run", &paths::to_windows(&exe), "--execute", "--console", "series-s"]);
-        assert_eq!(plan.env["SCARLETT_GAME_DIR"], paths::to_windows(&game));
-        assert!(plan.env["SCARLETT_CACHE_DIR"].ends_with("\\sixlauncher\\scarlett"));
-        assert_eq!(plan.env["SCARLETT_PRECOMPILED_GRAPHICS"], "1");
-        assert_eq!(plan.env["SCARLETT_CARD_BUFFERS_MIN_KB"], "64");
-        assert!(plan.env["SCARLETT_DATA_DIR"].ends_with("\\sixlauncher\\scarlett\\data"), "saves outside the prefix");
-        cfg.backend.console = Console::SeriesX;
-        cfg.game.args = vec!["-old".into()];
-        assert_eq!(super::plan(&cfg, &exe).unwrap().args, ["run", &paths::to_windows(&exe), "--execute", "--", "-old"]);
-        cfg.scarlett.preset = crate::config::ScarlettPreset::Experimental;
-        let plan = super::plan(&cfg, &exe).unwrap();
-        assert!(plan.env["SCARLETT_CACHE_DIR"].ends_with("\\sixlauncher\\scarlett-experimental"), "Experimental has its own cache");
-        assert_eq!(plan.env["SCARLETT_PREFETCH"], "1");
-    }
-
-    #[test]
-    fn scarlett_prepare_command_line() {
-        let h = TempHome::new();
-        let (mut cfg, game) = cfg(&h);
-        cfg.backend.kind = BackendKind::Scarlett;
-        cfg.scarlett.preset = crate::config::ScarlettPreset::Experimental;
-        let plan = scarlett_prepare_plan(&cfg, 0).unwrap();
-        assert_eq!(plan.args, ["prepare", "--jobs", "1"]);
-        assert_eq!(plan.env["SCARLETT_GAME_DIR"], paths::to_windows(&game));
-        assert!(plan.env["SCARLETT_CACHE_DIR"].ends_with("-experimental"), "the preset's own cache");
+        let (cfg, game) = cfg(&h);
+        let plan = victory_prepare_plan(&cfg).unwrap();
+        assert_eq!(plan.args, ["preload".to_string(), paths::to_windows(&game)]);
+        assert_eq!(plan.env["VICTORY_GAME_DIR"], paths::to_windows(&game));
+        assert_eq!(plan.env["VICTORY_CACHE_DIR"], victory_plan(&cfg, &game.join("bin/title.exe")).unwrap().env["VICTORY_CACHE_DIR"], "the cache a run reads");
     }
 
     #[test]
