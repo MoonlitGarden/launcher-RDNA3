@@ -819,8 +819,11 @@ function selectSubtab(group, name, focus = false) {
   }
   for (const p of $$(`.subpanel[data-group="${group}"]`)) {
     const show = p.id === `${group}-${name}`;
-    // Only the content this click reveals arrives (style.css .enter), once.
-    if (show && p.hidden) {
+    // Only the content this click reveals arrives (style.css .enter), once; not when it is
+    // revealed with its tab (goTo), whose own arrival already carries it.
+    const around = p.parentElement.closest("[hidden], .enter");
+    const moving = p.closest(".panel")?.getAnimations().length;
+    if (show && p.hidden && !around && !moving) {
       p.classList.add("enter");
       p.addEventListener("animationend", () => p.classList.remove("enter"), { once: true });
     }
