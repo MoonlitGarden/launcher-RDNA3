@@ -193,6 +193,13 @@
         </section>
 
         <div data-backends="victory">
+        <div class="gfx-tune">
+          <div class="gfx-tune-text">
+            <b data-i18n="gfxTune.title">Otimizar para a sua placa</b>
+            <span data-i18n="gfxTune.hint">Escolhe console, tamanho da imagem, DLSS, limite de quadros e geração de quadros conforme a placa de vídeo, a memória dela e a RAM do PC. Você vê o que muda antes de aplicar.</span>
+          </div>
+          <button id="gfx-tune" type="button" class="primary" data-i18n="gfxTune.button">Otimizar</button>
+        </div>
         <div id="victory-menu"></div>
         <p class="status" id="victory-menu-status" role="status"></p>
         </div>
@@ -348,6 +355,23 @@
         <tbody></tbody>
       </table>
     </section>
+
+    <dialog id="tune-dialog" class="fix-dialog tune-dialog">
+      <form method="dialog">
+        <h3 data-i18n="gfxTune.title">Otimizar para a sua placa</h3>
+        <p id="tune-card"></p>
+        <p id="tune-tier"></p>
+        <table class="tune-changes">
+          <thead><tr><th data-i18n="gfxTune.setting">Opção</th><th data-i18n="gfxTune.now">Agora</th><th data-i18n="gfxTune.new">Fica</th></tr></thead>
+          <tbody id="tune-rows"></tbody>
+        </table>
+        <p id="tune-none" hidden data-i18n="gfxTune.none">As configurações já estão otimizadas para esta placa.</p>
+        <div class="actions">
+          <button value="cancel" class="ghost" data-i18n="fix.cancel">Cancelar</button>
+          <button value="apply" id="tune-apply" class="primary" data-i18n="gfxTune.apply">Aplicar</button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog id="fix-dialog" class="fix-dialog">
       <form method="dialog">

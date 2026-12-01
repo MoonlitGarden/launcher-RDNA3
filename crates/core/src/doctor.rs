@@ -368,7 +368,25 @@ pub fn check_game(cfg: &Config) -> Vec<Check> {
     let mut checks = vec![check(Status::Ok, "game", format!("{}{version}: {shown}", info.title()))];
     // Always: the player has no switch for it.
     checks.push(check_game_hash(integrity::verify(&exe), &shown));
+    if let Some(disk) = crate::disk::rotational(&info.folder) {
+        checks.push(check_game_disk(disk));
+    }
     checks
+}
+
+/// The disk the game's files are on: a warning on a hard drive, whose slow scattered reads
+/// leave objects untextured and the sound stuttering while the world streams in (crate::disk).
+pub fn check_game_disk((device, spins): (String, bool)) -> Check {
+    if spins {
+        check(
+            Status::Warn,
+            "game-disk",
+            format!("the game's files are on a hard drive ({device}): textures appear late and the sound and cutscenes stutter; an SSD is much faster. VIctory reads with {} workers there", crate::disk::HDD_DSTORAGE_WORKERS),
+        )
+        .coded("gameDisk.hdd", &[("device", device), ("workers", crate::disk::HDD_DSTORAGE_WORKERS.to_string())])
+    } else {
+        check(Status::Ok, "game-disk", format!("solid-state disk ({device})")).coded("gameDisk.ssd", &[("device", device)])
+    }
 }
 
 /// The executable against the known SHA-256: a warning, never a failure, when it differs
@@ -631,8 +649,17 @@ mod tests {
         assert_eq!(c[0].status, Status::Ok);
         assert_eq!(c[0].detail, "Test Title 1.2.3.0: bin/title.exe");
         // The test executable is not the known one: a warning, not a failure.
-        assert_eq!((c.len(), c[1].name.as_str(), c[1].status), (2, "game-sha256", Status::Warn));
+        assert_eq!((c[1].name.as_str(), c[1].status), ("game-sha256", Status::Warn));
+        assert!(c.len() == 2 || c[2].name == "game-disk", "{c:?}");
         assert!(c[1].detail.contains("is not the known executable's (e95020b2fa4a)"), "{}", c[1].detail);
+    }
+
+    #[test]
+    fn a_game_on_a_hard_drive_is_a_warning() {
+        let c = check_game_disk(("sdc".into(), true));
+        assert_eq!((c.status, c.code.as_deref()), (Status::Warn, Some("gameDisk.hdd")));
+        assert_eq!(c.args["device"], "sdc");
+        assert_eq!(check_game_disk(("sda".into(), false)).status, Status::Ok);
     }
 
     #[test]

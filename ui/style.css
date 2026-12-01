@@ -405,6 +405,15 @@ details.more { margin: 6px 0 4px; }
    setting (name left, value right), a heading per kind, and what the picked row does beside it. */
 .win-settings { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .gfx-tabs { margin-bottom: 12px; flex-wrap: wrap; }
+.gfx-tune { display: flex; align-items: center; gap: 16px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 10px; }
+.gfx-tune-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.gfx-tune-text span { color: var(--ink-2); font-size: 13px; line-height: 1.45; }
+.gfx-tune button { flex: none; }
+.tune-dialog { width: min(560px, 92vw); }
+.tune-changes { width: 100%; border-collapse: collapse; margin: 4px 0 12px; font-size: 13px; }
+.tune-changes th { text-align: left; color: var(--ink-2); font-weight: 600; padding: 4px 6px; }
+.tune-changes td { padding: 5px 6px; border-top: 1px solid var(--line, rgba(127,127,127,.2)); }
+.tune-changes td.new { font-weight: 600; }
 .gfx-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
 .gfx-list { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
 .gfx-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--line); cursor: pointer; }

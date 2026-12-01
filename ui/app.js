@@ -890,6 +890,56 @@ async function showVictoryMenu() {
   if (gfxTab) show(gfxTab);
 }
 
+// Otimizar (gfx_tune.rs): the settings for the card that runs the game, shown as what changes
+// (the menu's own names for the settings and their values) before they are written.
+let tuneShown = null;
+async function openTune() {
+  const [tuning, menu] = await Promise.all([invoke("gfx_tune", { config: readForm() }), invoke("victory_menu", { config: readForm() })]);
+  if (!tuning) throw new Error(t("gfxTune.noCard"));
+  const gb = (mb) => `${Math.round(mb / 1024)} GB`;
+  $("#tune-card").textContent = t("gfxTune.card", {
+    card: tuning.card,
+    vram: tuning.vram_mb ? gb(tuning.vram_mb) : "?",
+    ram: tuning.ram_gb ? `${tuning.ram_gb} GB` : "?",
+  });
+  $("#tune-tier").textContent = t("gfxTune.tierLine", { tier: t(`gfxTune.tier.${tuning.tier}`), why: t(`gfxTune.limit.${tuning.limit}`) });
+  const name = (s, v) => (s.values.find(([x]) => x === v) || [v, v === "" ? t("gfxTune.unset") : v])[1];
+  const rows = [];
+  let consoleShown = false;
+  for (const [v, value] of tuning.settings) {
+    const s = menu.settings.find((x) => x.var === v);
+    if (!s) continue;
+    const now = s.current ?? s.values[0][0];
+    if (now === value) continue;
+    if (v === "VICTORY_MENU_CONSOLE") consoleShown = true;
+    const tr = document.createElement("tr");
+    tr.append(el("td", null, s.label), el("td", null, name(s, now)), el("td", "new", name(s, value)));
+    rows.push(tr);
+  }
+  const consoleNow = $('[data-path="backend.console"]').value;
+  // Compatibilidade's Console simulado, when it differs from the F1 file's.
+  if (!consoleShown && consoleNow !== tuning.console) {
+    const s = menu.settings.find((x) => x.var === "VICTORY_MENU_CONSOLE");
+    const tr = document.createElement("tr");
+    tr.append(el("td", null, s ? s.label : "CONSOLE"), el("td", null, s ? name(s, consoleNow) : consoleNow), el("td", "new", s ? name(s, tuning.console) : tuning.console));
+    rows.push(tr);
+  }
+  $("#tune-rows").replaceChildren(...rows);
+  $(".tune-changes").hidden = !rows.length;
+  $("#tune-none").hidden = rows.length > 0;
+  $("#tune-apply").hidden = !rows.length;
+  tuneShown = tuning;
+  $("#tune-dialog").showModal();
+}
+
+async function applyTune() {
+  config = await invoke("gfx_tune_apply", { config: readForm() });
+  fillForm();
+  await save();
+  await showVictoryMenu();
+  say("#victory-menu-status", "gfxTune.applied", { tier: t(`gfxTune.tier.${tuneShown.tier}`) });
+}
+
 // Shows what `row`'s setting does in the panel, and marks the row.
 function pickRow(row, info, list) {
   for (const r of list.querySelectorAll(".gfx-row.on")) r.classList.remove("on");
@@ -1568,6 +1618,10 @@ async function init() {
     }),
   );
   $("#log-clear").addEventListener("click", () => $("#log").replaceChildren());
+  $("#gfx-tune").addEventListener("click", (ev) => guarded(ev.currentTarget, openTune));
+  $("#tune-dialog").addEventListener("close", () => {
+    if ($("#tune-dialog").returnValue === "apply") guarded($("#gfx-tune"), applyTune);
+  });
   $("#fix-dialog").addEventListener("close", () => {
     const plan = pendingFix;
     pendingFix = null;

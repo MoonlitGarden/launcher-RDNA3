@@ -137,6 +137,26 @@ fn victory_menu(config: Config) -> VictoryMenu {
     VictoryMenu { file: file.display().to_string(), settings: sixlauncher_core::victory_menu::read(&file) }
 }
 
+/// The graphics settings for the card that runs the game (gfx_tune.rs); `None`: no card found.
+#[tauri::command]
+async fn gfx_tune(config: Config) -> Result<Option<sixlauncher_core::gfx_tune::Tuning>, String> {
+    tauri::async_runtime::spawn_blocking(move || sixlauncher_core::gfx_tune::for_config(&config)).await.map_err(err)
+}
+
+/// Writes them into the F1 menu's file; the configuration comes back with the console they
+/// picked, for the window to save.
+#[tauri::command]
+async fn gfx_tune_apply(config: Config) -> Result<Config, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut config = config;
+        let tuning = sixlauncher_core::gfx_tune::for_config(&config).ok_or("no graphics card found")?;
+        sixlauncher_core::gfx_tune::apply(&mut config, &tuning).map_err(err)?;
+        Ok(config)
+    })
+    .await
+    .map_err(err)?
+}
+
 /// Sets one of the F1 menu's settings (an empty value: unset); it applies at the game's next start.
 #[tauri::command]
 fn victory_menu_set(config: Config, var: String, value: String) -> Result<(), String> {
@@ -750,6 +770,8 @@ fn main() {
             guess_backend,
             victory_menu,
             victory_menu_set,
+            gfx_tune,
+            gfx_tune_apply,
             run_doctor,
             apply_fixes,
             report_default_path,

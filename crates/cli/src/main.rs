@@ -57,6 +57,9 @@ Usage:
                                   VIctory: translate every shader and make the pipelines
                                   ahead of a run (`victory preload`); a stopped run resumes
                                   where it was
+  sixlauncher tune-graphics [--apply]
+                                  VIctory: the graphics settings for this PC's card (F1 menu
+                                  and console); --apply writes them
   sixlauncher find-games           look for game folders (MicrosoftGame.config) in the home
                                   folder and on mounted disks, for up to 25 s
   sixlauncher gpus                 the GPUs, the one `auto` picks, MangoHud and GameMode
@@ -474,6 +477,34 @@ SHA-256 {}", v.path.display(), v.sha256);
     }
 }
 
+fn tune_graphics(rest: &[String]) -> ExitCode {
+    let mut cfg = match load() {
+        Ok(c) => c,
+        Err(code) => return code,
+    };
+    let Some(t) = sixlauncher_core::gfx_tune::for_config(&cfg) else {
+        eprintln!("no graphics card found");
+        return ExitCode::FAILURE;
+    };
+    let vram = t.vram_mb.map_or("?".into(), |m| format!("{:.0} GB", m as f64 / 1024.0));
+    let ram = t.ram_gb.map_or("?".into(), |g| format!("{g} GB"));
+    println!("{}: {vram} of card memory, {ram} of RAM, speed {:.1} (an RTX 3050: 5)", t.card, t.speed);
+    println!("tier {:?} (held by {:?}), console {}", t.tier, t.limit, t.console.arg());
+    for (k, v) in &t.settings {
+        println!("  {k}={v}");
+    }
+    if rest.iter().any(|a| a == "--apply") {
+        if let Err(e) = sixlauncher_core::gfx_tune::apply(&mut cfg, &t) {
+            return fail(e);
+        }
+        if let Err(e) = config::save(&cfg) {
+            return fail(e);
+        }
+        println!("applied");
+    }
+    ExitCode::SUCCESS
+}
+
 fn load() -> Result<Config, ExitCode> {
     config::load().map_err(fail)
 }
@@ -710,6 +741,7 @@ fn main() -> ExitCode {
         Some("report") => report_cmd(rest),
         Some("run") => run(rest),
         Some("prepare-shaders") => prepare_shaders(rest),
+        Some("tune-graphics") => tune_graphics(rest),
         Some("find-games") => {
             let found = gamedir::search(&gamedir::search_starts(&paths::home()), std::time::Instant::now() + gamedir::SEARCH_LIMIT);
             for dir in &found {

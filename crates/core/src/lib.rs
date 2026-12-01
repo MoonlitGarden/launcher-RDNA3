@@ -16,9 +16,11 @@
 
 pub mod backends;
 pub mod config;
+pub mod disk;
 pub mod doctor;
 pub mod fixes;
 pub mod gamedir;
+pub mod gfx_tune;
 pub mod gpu;
 pub mod host;
 pub mod integrity;

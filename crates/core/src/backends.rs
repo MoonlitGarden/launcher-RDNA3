@@ -95,6 +95,11 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
         if low_ram() && !cfg.env.contains_key("VICTORY_PRELOAD_JOBS") {
             args.extend(["--set".into(), format!("VICTORY_PRELOAD_JOBS={VICTORY_LOW_RAM_PRELOAD_JOBS}")]);
         }
+        // The game's files on a hard drive: fewer readers (one for each processor otherwise, 24
+        // on an i9-12900KS), so the drive's head does not jump between them (crate::disk).
+        if let Some(n) = hdd_dstorage_workers(cfg, &game) {
+            args.extend(["--set".into(), format!("VICTORY_DSTORAGE_WORKERS={n}")]);
+        }
         // The player's own VICTORY_ variables (Opções avançadas, `[env]`): `play` clears those it
         // does not keep, so they go as switches too (`VICTORY_WINDOWS_BAR_MB` there never reached
         // the game, and the launcher's own value was left out for it).
@@ -136,7 +141,15 @@ pub fn victory_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
     if low_ram() && !cfg.env.contains_key("VICTORY_PIPELINE_WORKERS") {
         env.insert("VICTORY_PIPELINE_WORKERS".into(), VICTORY_LOW_RAM_WORKERS.to_string());
     }
+    if let Some(n) = hdd_dstorage_workers(cfg, &game) {
+        env.insert("VICTORY_DSTORAGE_WORKERS".into(), n.to_string());
+    }
     Ok(Plan { exe, args, env })
+}
+
+/// VIctory's DirectStorage workers for a game on a hard drive, unless the player set them.
+fn hdd_dstorage_workers(cfg: &Config, game: &Path) -> Option<usize> {
+    (!cfg.env.contains_key("VICTORY_DSTORAGE_WORKERS") && crate::disk::on_hdd(game)).then_some(crate::disk::HDD_DSTORAGE_WORKERS)
 }
 
 /// A PC of 16 GB of RAM or less.
