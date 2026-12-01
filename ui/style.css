@@ -169,6 +169,9 @@ h1, h2, h3 { font-family: var(--display); letter-spacing: -0.02em; margin: 0; }
 
 .hero {
   position: relative;
+  /* Its own layer, so a panel arriving below it (animated, thus a layer of its own while it
+     moves) never paints over its shadow and hands it back when it settles. */
+  z-index: 1;
   overflow: hidden;
   isolation: isolate;
   margin: 20px 0 22px;
@@ -867,3 +870,34 @@ body.game-running button.big.busy .icon-loading { animation: spin 0.9s linear in
 }
 /* The checklist's status line only takes room when it says something. */
 .ready-status:empty { display: none; }
+
+/* -- motion -------------------------------------------------------------------------------- */
+
+/* A tab or sub-tab's content arrives (a [hidden] panel restarts its animation when shown):
+   short and settling, so switching reads as moving to another place, not as a flash. */
+@keyframes panel-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes fade-in { from { opacity: 0; } }
+.panel:not([hidden]) { animation: panel-in 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+/* A sub-tab's content moves only when its own tab is picked (app.js adds .enter), not again
+   with the panel around it: one arrival per switch. */
+.subpanel.enter { animation: panel-in 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* Antes de jogar: a part whose state changed rings once, in its new colour. */
+@keyframes dot-ring { from { box-shadow: 0 0 0 0 currentColor; } to { box-shadow: 0 0 0 9px transparent; } }
+.ready-row.ok i { color: var(--green); }
+.ready-row.warn i { color: var(--gold); }
+.ready-row.fail i { color: var(--red); }
+.ready-row.changed i { animation: dot-ring 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* The language menu opens from its button. */
+@keyframes menu-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+.lang-menu:not([hidden]) { transform-origin: top right; animation: menu-in 0.16s cubic-bezier(0.16, 1, 0.3, 1); }
+[dir="rtl"] .lang-menu:not([hidden]) { transform-origin: top left; }
+
+/* The second level of tabs: the underline changes colour, not place. */
+.subpanel .subtabs button { transition: color 0.15s, border-color 0.15s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel:not([hidden]), .subpanel.enter, .lang-menu:not([hidden]) { animation-name: fade-in; }
+  .ready-row.changed i { animation: fade-in 0.3s; }
+}
