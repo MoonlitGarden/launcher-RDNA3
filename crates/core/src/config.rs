@@ -486,7 +486,7 @@ mod tests {
         // A file from before [gpu] and [performance] existed still loads, with the defaults.
         let old = Config::from_toml("[game]\nargs = []\n").unwrap();
         // An older file, with the `race` switch that is gone, still loads.
-        assert!(Config::from_toml("[notifications]\nrace = true\nruntimes = false\n").unwrap().notifications.runtimes == false);
+        assert!(!Config::from_toml("[notifications]\nrace = true\nruntimes = false\n").unwrap().notifications.runtimes);
         assert_eq!((old.gpu.device.as_str(), old.performance.gamemode), ("auto", false));
     }
 
