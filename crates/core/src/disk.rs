@@ -86,16 +86,16 @@ fn spins(sys: &Path, name: &str) -> Option<bool> {
         return (!found.is_empty()).then(|| found.contains(&true));
     }
     let own = |d: &Path| fs::read_to_string(d.join("queue/rotational")).ok().map(|v| v.trim() == "1");
-    own(&dev).or_else(|| own(&fs::canonicalize(&dev).ok()?.parent()?.to_path_buf()))
+    own(&dev).or_else(|| own(fs::canonicalize(&dev).ok()?.parent()?))
 }
 
 /// The whole disk's name for a partition (`sdc1` → `sdc`), else `name`.
 fn disk_name(sys: &Path, name: &str) -> String {
     let dev = sys.join(name);
-    if dev.join("partition").exists() {
-        if let Some(parent) = fs::canonicalize(&dev).ok().and_then(|d| d.parent()?.file_name()?.to_str().map(str::to_owned)) {
-            return parent;
-        }
+    if dev.join("partition").exists()
+        && let Some(parent) = fs::canonicalize(&dev).ok().and_then(|d| d.parent()?.file_name()?.to_str().map(str::to_owned))
+    {
+        return parent;
     }
     name.to_owned()
 }
