@@ -1237,7 +1237,6 @@ function showPrompts() {
 // A new language: the page's marked text is already redrawn (i18n.js); this redraws what
 // app.js built from data.
 function relabel() {
-  I18N.fillPicker($("#lang"));
   showPrompts();
   refreshVisibility();
   refreshTitle();
@@ -1516,8 +1515,6 @@ async function pollNotifications() {
 
 
 async function init() {
-  I18N.fillPicker($("#lang"));
-  $("#lang").addEventListener("change", (ev) => I18N.set(ev.target.value));
   I18N.onChange(relabel);
   showPrompts();
 
