@@ -379,6 +379,8 @@ function showStepsSummary(ready, info) {
 
 // The Jogo tab's checklist: one row per part, its worst status, and the action of its first
 // failing (or warning) check, or "Ver na Verificação" for the system's.
+// Each part's last shown state, so a change (and only a change) is marked.
+const readyStates = new Map();
 function showReadyList() {
   const list = $("#ready-list");
   if (!list) return;
@@ -391,6 +393,15 @@ function showReadyList() {
     const worst = mine.reduce((w, c) => (rank[c.status] > rank[w] ? c.status : w), "ok");
     const state = !lastChecks ? "checking" : worst;
     const li = el("li", `ready-row ${state}`);
+    // A part whose state just changed (checking -> ok, ok -> fail…) marks it once (style.css).
+    const was = readyStates.get(part.key);
+    // The first results (from "checking") are not a change; a ring plays once, not again on
+    // every return to Jogo.
+    if (was && was !== "checking" && was !== state) {
+      li.classList.add("changed");
+      li.addEventListener("animationend", () => li.classList.remove("changed"), { once: true });
+    }
+    readyStates.set(part.key, state);
     const label = !part.checks && worst !== "ok" ? `${t(part.key)} · ${checkName(mine.find((c) => c.status === worst))}` : t(part.key);
     li.append(el("i", null), el("span", "ready-name", label));
     const bad = mine.find((c) => c.status === worst && worst !== "ok");
@@ -806,7 +817,18 @@ function selectSubtab(group, name, focus = false) {
     b.tabIndex = on ? 0 : -1;
     if (on && focus) b.focus();
   }
-  for (const p of $$(`.subpanel[data-group="${group}"]`)) p.hidden = p.id !== `${group}-${name}`;
+  for (const p of $$(`.subpanel[data-group="${group}"]`)) {
+    const show = p.id === `${group}-${name}`;
+    // Only the content this click reveals arrives (style.css .enter), once; not when it is
+    // revealed with its tab (goTo), whose own arrival already carries it.
+    const around = p.parentElement.closest("[hidden], .enter");
+    const moving = p.closest(".panel")?.getAnimations().length;
+    if (show && p.hidden && !around && !moving) {
+      p.classList.add("enter");
+      p.addEventListener("animationend", () => p.classList.remove("enter"), { once: true });
+    }
+    p.hidden = !show;
+  }
   if (group === "settings" && name === "graphics") showVictoryMenu();
 }
 
