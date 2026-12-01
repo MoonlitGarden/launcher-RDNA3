@@ -15,23 +15,24 @@
   const KEY = "sixlauncher-lang";
 
   // The most spoken languages in the world (native + second-language speakers), each named
-  // in itself. dir: "rtl" for the scripts written right to left.
+  // in itself, with the flag of a country where it is spoken (img/flags, from flag-icons, as on
+  // the site). dir: "rtl" for the scripts written right to left.
   const LANGS = [
-    { code: "en", name: "English" },
-    { code: "zh-CN", name: "简体中文" },
-    { code: "hi", name: "हिन्दी" },
-    { code: "es", name: "Español" },
-    { code: "ar", name: "العربية", dir: "rtl" },
-    { code: "fr", name: "Français" },
-    { code: "bn", name: "বাংলা" },
-    { code: "pt-BR", name: "Português (Brasil)" },
-    { code: "ru", name: "Русский" },
-    { code: "ur", name: "اردو", dir: "rtl" },
-    { code: "id", name: "Bahasa Indonesia" },
-    { code: "de", name: "Deutsch" },
-    { code: "ja", name: "日本語" },
-    { code: "tr", name: "Türkçe" },
-    { code: "ko", name: "한국어" },
+    { code: "en", name: "English", flag: "us" },
+    { code: "zh-CN", name: "简体中文", flag: "cn" },
+    { code: "hi", name: "हिन्दी", flag: "in" },
+    { code: "es", name: "Español", flag: "es" },
+    { code: "ar", name: "العربية", flag: "sa", dir: "rtl" },
+    { code: "fr", name: "Français", flag: "fr" },
+    { code: "bn", name: "বাংলা", flag: "bd" },
+    { code: "pt-BR", name: "Português (Brasil)", flag: "br" },
+    { code: "ru", name: "Русский", flag: "ru" },
+    { code: "ur", name: "اردو", flag: "pk", dir: "rtl" },
+    { code: "id", name: "Bahasa Indonesia", flag: "id" },
+    { code: "de", name: "Deutsch", flag: "de" },
+    { code: "ja", name: "日本語", flag: "jp" },
+    { code: "tr", name: "Türkçe", flag: "tr" },
+    { code: "ko", name: "한국어", flag: "kr" },
   ];
   const SOURCE = "pt-BR";
   const dicts = {};
@@ -139,24 +140,93 @@
       listeners.push(fn);
     },
 
-    // Fills the language <select>: "system language" first, then every language by its own name.
-    fillPicker(select) {
-      select.replaceChildren();
-      const auto = document.createElement("option");
-      auto.value = "auto";
-      auto.textContent = `${I18N.t("lang.auto")} (${LANGS.find((l) => l.code === system())?.name})`;
-      select.append(auto);
-      for (const l of LANGS) {
-        const opt = document.createElement("option");
-        opt.value = l.code;
-        opt.textContent = l.name;
-        opt.lang = l.code;
-        if (l.dir) opt.dir = l.dir;
-        select.append(opt);
-      }
-      select.value = I18N.choice;
+    flagSrc(code) {
+      return `img/flags/${LANGS.find((l) => l.code === code)?.flag || "us"}.svg`;
     },
   };
+
+
+  // The language menu, as on the site: closed, only the flag of the language in use; open, each
+  // language with its flag and own name, and "system language" first.
+  function mountPicker() {
+    const btn = document.getElementById("lang-btn");
+    const menu = document.getElementById("lang-menu");
+    if (!btn || !menu) return;
+    const flag = document.getElementById("lang-flag");
+
+    const item = (value, code, label, sub, l) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "menuitemradio");
+      b.dataset.lang = value;
+      const img = document.createElement("img");
+      img.className = "flag";
+      img.src = I18N.flagSrc(code);
+      img.alt = "";
+      img.width = 22;
+      img.height = 16;
+      const span = document.createElement("span");
+      span.textContent = label;
+      if (l) {
+        span.lang = l.code;
+        span.dir = l.dir || "ltr";
+      }
+      if (sub) {
+        const small = document.createElement("small");
+        small.textContent = sub;
+        span.append(small);
+      }
+      b.append(img, span);
+      b.setAttribute("aria-checked", String(value === I18N.choice));
+      return b;
+    };
+
+    function render() {
+      const sys = LANGS.find((l) => l.code === system());
+      const sep = document.createElement("hr");
+      sep.className = "lang-sep";
+      menu.replaceChildren(item("auto", sys.code, I18N.t("lang.auto"), sys.name), sep, ...LANGS.map((l) => item(l.code, l.code, l.name, "", l)));
+      flag.src = I18N.flagSrc(I18N.lang);
+      flag.alt = LANGS.find((l) => l.code === I18N.lang)?.name || "";
+    }
+    const items = () => [...menu.querySelectorAll("[data-lang]")];
+    function open() {
+      menu.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+      (menu.querySelector('[aria-checked="true"]') || items()[0]).focus();
+    }
+    function close(focusBtn) {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      if (focusBtn) btn.focus();
+    }
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (menu.hidden) open();
+      else close();
+    });
+    menu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const b = e.target.closest("[data-lang]");
+      if (!b) return;
+      I18N.set(b.dataset.lang);
+      close(true);
+    });
+    menu.addEventListener("keydown", (e) => {
+      const list = items();
+      const i = list.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); list[(i + 1) % list.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); list[(i - 1 + list.length) % list.length].focus(); }
+      else if (e.key === "Home") { e.preventDefault(); list[0].focus(); }
+      else if (e.key === "End") { e.preventDefault(); list[list.length - 1].focus(); }
+      else if (e.key === "Tab") close();
+    });
+    document.addEventListener("click", () => close());
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(true); });
+    I18N.onChange(render);
+    render();
+  }
 
   window.I18N = I18N;
   window.t = I18N.t;
@@ -168,5 +238,8 @@
   I18N.lang = I18N.choice === "auto" ? system() : I18N.choice;
   document.documentElement.lang = I18N.lang;
   document.documentElement.dir = I18N.dir();
-  document.addEventListener("DOMContentLoaded", () => I18N.apply());
+  document.addEventListener("DOMContentLoaded", () => {
+    I18N.apply();
+    mountPicker();
+  });
 })();
