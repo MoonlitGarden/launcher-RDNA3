@@ -562,6 +562,23 @@ input:focus, select:focus, textarea:focus {
 .subtabs button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .subpanel > .actions:first-child { margin-top: 0; }
 
+/* A second level of tabs (Compatibilidade's Backend, Wine / Proton…; the graphics menu's kinds)
+   is lighter than the segmented control above it: text tabs on a hairline, the picked one
+   underlined, so the two levels never read as siblings. */
+.subpanel .subtabs {
+  display: flex;
+  gap: 4px;
+  padding: 0;
+  margin: 4px 0 20px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+.subpanel .subtabs button { padding: 9px 12px 11px; border-radius: 0; margin-bottom: -1px; border-bottom: 2px solid transparent; }
+.subpanel .subtabs button[aria-selected="true"] { background: none; box-shadow: none; color: var(--ink); border-bottom-color: var(--violet); }
+.subpanel .subtabs button:focus-visible { outline-offset: -2px; border-radius: 6px; }
+
 /* Compatibilidade > Builds: one selectable card per published build, plus "your own executable". */
 
 /* The build picked in Compatibilidade > Builds. */
@@ -848,3 +865,5 @@ body.game-running button.big.busy .icon-loading { animation: spin 0.9s linear in
 @media (prefers-reduced-motion: reduce) {
   .tour-spot, .tour-card { transition: none; }
 }
+/* The checklist's status line only takes room when it says something. */
+.ready-status:empty { display: none; }

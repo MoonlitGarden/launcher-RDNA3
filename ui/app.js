@@ -1230,7 +1230,7 @@ function showPrompts() {
   box.replaceChildren(
     kbd("Ctrl"), kbd("Enter"), ` ${t("play")} `,
     kbd("Ctrl"), kbd("D"), ` ${t("doctor.run")} `,
-    kbd("Ctrl"), kbd("1-5"), ` ${t("keys.tabs")}`,
+    kbd("Ctrl"), kbd(`1-${$$(".tabs button").length}`), ` ${t("keys.tabs")}`,
   );
 }
 
