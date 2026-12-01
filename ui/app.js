@@ -394,14 +394,17 @@ function showReadyList() {
     const label = !part.checks && worst !== "ok" ? `${t(part.key)} · ${checkName(mine.find((c) => c.status === worst))}` : t(part.key);
     li.append(el("i", null), el("span", "ready-name", label));
     const bad = mine.find((c) => c.status === worst && worst !== "ok");
-    if (worst === "fail" && !blocker) blocker = { part, bad };
-    if (bad) {
+    // A missing game folder is told once, under the folder's own field (step 1, just above),
+    // with its Escolher…: no button here and nothing under Jogar.
+    const atField = bad && bad.name === "game";
+    if (worst === "fail" && !blocker && !atField) blocker = { part, bad };
+    if (bad && !atField) {
       const action = bad.fix ? { key: "fix.button", go: async () => askFix(bad.fix) } : CHECK_ACTION[bad.name];
       const b = el("button", worst === "fail" ? "primary" : "ghost");
       I18N.text(b, action ? action.key : "ready.seeChecks");
       b.addEventListener("click", () => guarded(b, action ? action.go : async () => selectTab("doctor")));
       li.append(b);
-    } else if (lastChecks) {
+    } else if (lastChecks && !atField) {
       li.append(el("span", "ready-ok", t("check.ok")));
     }
     list.append(li);
