@@ -1691,6 +1691,8 @@ async function init() {
     $("#update").hidden = true;
   });
   window.__TAURI__.app.getVersion().then((v) => ($("#app-version").textContent = `SixLauncher ${v} ·`)).catch(() => {});
+  // The tutorial (tour.js), by itself the first time the launcher opens, unless a game runs.
+  if (!gameRunning) window.Tour?.firstRun();
   checkUpdate();
   setInterval(checkUpdate, UPDATE_EVERY_MS);
   setTimeout(pollNotifications, NOTIFY_FIRST_MS);
