@@ -280,11 +280,19 @@ function flushLog() {
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && !gameRunning) flushLog();
+  const isCustom =
+    $('[data-path="backend.kind"]').value === "custom";
+
+  if (!document.hidden && (!gameRunning || isCustom)) {
+    flushLog();
+  }
 });
 
 function appendLog(line, stream) {
-  if (gameRunning || document.hidden) {
+  const isCustom =
+  $('[data-path="backend.kind"]').value === "custom";
+
+if ((gameRunning && !isCustom) || document.hidden) {
     pendingLog.push([line, stream]);
     if (pendingLog.length > MAX_PENDING_LINES) pendingLog.splice(0, pendingLog.length - MAX_PENDING_LINES);
     return;
@@ -1641,10 +1649,20 @@ async function init() {
   $("#play").addEventListener("click", () => guarded($("#play"), () => play(false)));
   confirmTwice($("#banner-force"), "banner.forceConfirm", () => guarded($("#play"), () => play(true)));
   $("#banner-close").addEventListener("click", hideBanner);
-  $("#stop").addEventListener("click", () => {
-    stopRequested = true;
-    invoke("stop_game");
-  });
+  $("#stop").addEventListener("click", async () => {
+  stopRequested = true;
+  $("#stop").disabled = true;
+
+  try {
+    appendLog("# Stop requested...", "stdout");
+    await invoke("stop_game");
+  } catch (e) {
+    stopRequested = false;
+    appendLog(`# Stop failed: ${e}`, "stderr");
+  } finally {
+    $("#stop").disabled = false;
+  }
+});
   $("#run-retry").addEventListener("click", () => guarded($("#run-retry"), retryRun));
   // Every field saves when it changes (a path picked, a box ticked, a field left), so no
   // Salvar button: build and Proton choices already applied at once, and now the rest does too.
