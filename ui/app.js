@@ -83,6 +83,12 @@ function refreshVisibility() {
   for (const el of $$(".only-victory")) el.hidden = backend !== "victory";
   for (const el of $$(".only-not-victory")) el.hidden = backend === "victory";
   for (const el of $$(".only-xcl")) el.hidden = backend !== "xcl";
+  for (const el of $$(".only-custom")) {
+  el.hidden = backend !== "custom";
+}
+
+$("#runtimes-info").hidden = backend === "custom";
+$("#build-detail").hidden = backend === "custom";
   for (const el of $$("[data-backends]")) el.hidden = !el.dataset.backends.split(" ").includes(backend);
   const windowMode = $('[data-path="window.mode"]').value || "windowed";
   for (const el of $$("[data-window-mode]")) el.hidden = el.dataset.windowMode !== windowMode;
@@ -101,6 +107,15 @@ function refreshVisibility() {
 // how it runs, with the Proton chosen. What Jogar is about to run, without opening a tab.
 function showRunLabel() {
   const backend = $('[data-path="backend.kind"]').value;
+  if (backend === "custom") {
+  const label = $("#backend-label");
+
+  label.textContent = "Custom Script · External Runtime";
+
+  label.title = $('[data-path="custom.script"]').value;
+
+  return;
+}
   const runner = $('[data-path="runner.kind"]').value;
   const exe = $('[data-path="backend.exe"]').value.trim();
   const r = lastRuntimes && lastRuntimes.backends.find((b) => b.backend === backend);
@@ -740,7 +755,11 @@ async function exportReport() {
 
 // -- shared helpers --------------------------------------------------------------------------
 
-const BACKEND_NAME = { victory: "VIctory", xcl: "XCL" };
+const BACKEND_NAME = {
+  victory: "VIctory",
+  xcl: "XCL",
+  custom: "Custom Script",
+};
 // The build for this PC's card (VIctory-NVIDIA or VIctory-AMD), as the core picked it (`latest`).
 function defaultBuild() {
   for (const r of lastRuntimes ? lastRuntimes.backends : []) {
@@ -782,6 +801,9 @@ function showBuilds(rt) {
   const box = $("#build-detail");
   box.replaceChildren();
   const kind = $('[data-path="backend.kind"]').value;
+  if (kind === "custom") {
+  return;
+}
   const r = rt && rt.backends.find((b) => b.backend === kind);
   const cs = (r && r.choices) || [];
   const c = (r && r.latest && cs.find((x) => x.file === r.latest.file)) || (r && r.latest) || cs[0];
@@ -1072,6 +1094,9 @@ function showRuntimes(rt) {
 }
 
 function useRuntime(backend, exe) {
+  if ($('[data-path="backend.kind"]').value === "custom") {
+  return Promise.resolve();
+}
   $('[data-path="backend.kind"]').value = backend;
   $('[data-path="backend.exe"]').value = exe;
   refreshVisibility();
@@ -1569,6 +1594,20 @@ async function init() {
   for (const b of $$(".tabs button")) b.addEventListener("click", () => selectTab(b.dataset.tab));
   $("#live").addEventListener("click", () => selectTab("doctor"));
   for (const el of $$('select[data-path], input[data-kind="bool"]')) el.addEventListener("change", refreshVisibility);
+  $('[data-path="backend.kind"]').addEventListener(
+  "change",
+  () => {
+    const backend = $('[data-path="backend.kind"]').value;
+
+    $('[data-path="backend.auto"]').checked = false;
+
+    refreshVisibility();
+
+    if (backend !== "custom") {
+      showBuilds(lastRuntimes);
+    }
+  }
+);
   loadHardware();
   $('[data-path="game.dir"]').addEventListener("change", () => {
     setPath(config, "game.exe", null);

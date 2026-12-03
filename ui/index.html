@@ -221,10 +221,72 @@
         <div class="subpanel" id="compat-builds" data-group="compat" role="tabpanel" aria-labelledby="subtab-compat-builds">
           <p class="status" id="runtimes-info" role="status" data-i18n="runtimes.intro">A build do VIctory para a sua placa (VIctory-NVIDIA nas placas NVIDIA, VIctory-AMD nas AMD), verificada pelo builder no VirusTotal (uma camada de segurança, não uma garantia).</p>
           <div id="build-detail" class="build-detail"></div>
-          <select data-path="backend.kind" hidden>
-            <option value="victory">VIctory</option>
-            <option value="xcl">XCL</option>
-          </select>
+          <label class="field">
+  <span>Compatibility Backend</span>
+
+  <select data-path="backend.kind">
+    <option value="victory">VIctory</option>
+    <option value="xcl">XCL</option>
+    <option value="custom">Custom Script</option>
+  </select>
+</label>
+
+<div class="only-custom" hidden>
+  <h3>Custom Launch Settings</h3>
+
+  <p class="status">
+    Run an external script with its own runtime,
+    GPU configuration and launch settings.
+  </p>
+
+  <label class="field">
+    <span>Launch Script</span>
+
+    <div class="row">
+      <input
+        data-path="custom.script"
+        placeholder="/home/user/backend/run.sh"
+      >
+      <button
+        data-browse="file"
+        data-target="custom.script"
+      >Browse...</button>
+    </div>
+  </label>
+
+  <label class="field">
+    <span>Launch Arguments</span>
+
+    <textarea
+      data-path="custom.args"
+      data-kind="lines"
+      rows="3"
+      placeholder="play"
+    ></textarea>
+
+    <em>Enter one argument per line.</em>
+  </label>
+
+  <label class="field">
+    <span>Working Directory</span>
+
+    <div class="row">
+      <input
+        data-path="custom.working_dir"
+        placeholder="Default: script's parent folder"
+      >
+      <button
+        data-browse="dir"
+        data-target="custom.working_dir"
+      >Browse...</button>
+    </div>
+  </label>
+
+  <p class="status">
+    Proton, Wine and shader preparation are
+    managed by your external script.
+  </p>
+</div>
           <input data-path="backend.exe" hidden>
           <input type="checkbox" data-path="backend.auto" data-kind="bool" hidden>
           <label class="field only-xcl">
