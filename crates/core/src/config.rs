@@ -208,7 +208,21 @@ pub fn backend_for(_vendor: Option<crate::gpu::Vendor>) -> BackendKind {
     // says each build's `card`).
     BackendKind::Victory
 }
+/// Configuration for an externally managed launch script.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CustomSection {
+    /// Absolute path to the launch script.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub script: Option<PathBuf>,
 
+    /// Arguments passed directly to the script.
+    pub args: Vec<String>,
+
+    /// Working directory for the script.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub working_dir: Option<PathBuf>,
+}
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RunnerSection {
@@ -314,6 +328,7 @@ impl Default for NotificationsSection {
 pub struct Config {
     pub game: GameSection,
     pub backend: BackendSection,
+    pub custom: CustomSection,
     /// The game's window.
     pub window: WindowSection,
     /// An older configuration's backend section, read once for its window settings
@@ -334,6 +349,16 @@ fn opt(p: &Option<PathBuf>) -> Option<PathBuf> {
 }
 
 impl Config {
+pub fn custom_script(&self) -> Option<PathBuf> {
+    opt(&self.custom.script)
+}
+
+pub fn custom_working_dir(&self) -> Option<PathBuf> {
+    opt(&self.custom.working_dir).or_else(|| {
+        self.custom_script()
+            .and_then(|script| script.parent().map(Path::to_path_buf))
+    })
+}
     pub fn game_dir(&self) -> Option<PathBuf> {
         opt(&self.game.dir)
     }
