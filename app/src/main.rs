@@ -524,7 +524,13 @@ fn launch_game(app: AppHandle, running: State<Running>, config: Config, force: b
         }
     }
     let l = launch::build(&config).map_err(err)?;
-    let runner = Runner::from_config(&config).map_err(err)?;
+    let runner = if config.backend.kind
+    == config::BackendKind::Custom
+{
+    None
+} else {
+    Some(Runner::from_config(&config).map_err(err)?)
+};
     start(app, &running, l, runner, Arc::new(|_: &AppHandle, _: &str| {}), Box::new(move |app: &AppHandle, code: Option<i32>| {
         let _ = app.emit("game-exit", code);
     }))
@@ -553,7 +559,9 @@ fn prepare_shaders(app: AppHandle, running: State<Running>, config: Config) -> R
         return Err("the game is already running".into());
     }
     let l = launch::prepare_shaders(&config).map_err(err)?;
-    let runner = Runner::from_config(&config).map_err(err)?;
+    let runner = Some(
+    Runner::from_config(&config).map_err(err)?
+);
     start(
         app,
         &running,
@@ -578,7 +586,14 @@ type OnExit = Box<dyn FnOnce(&AppHandle, Option<i32>) + Send>;
 /// Runs `l` as the window's one process: its output goes to the log file and to `game-log`
 /// (and to `on_line`); `on_exit` gets the exit code once every line was read. With PROTON_LOG=1
 /// the output goes to Proton's log instead, which is followed while it runs.
-fn start(app: AppHandle, running: &Running, l: launch::Launch, runner: Runner, on_line: OnLine, on_exit: OnExit) -> Result<(), String> {
+fn start(
+    app: AppHandle,
+    running: &Running,
+    l: launch::Launch,
+    runner: Option<Runner>,
+    on_line: OnLine,
+    on_exit: OnExit,
+) -> Result<(), String> {
     let mut cmd = l.command().map_err(err)?;
     let follow = launch::ProtonLog::start(&l.env);
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("{}: {e}", l.argv[0]))?;
@@ -700,7 +715,7 @@ fn start(app: AppHandle, running: &Running, l: launch::Launch, runner: Runner, o
         }));
     }
     *running.child.lock().unwrap() = Some(child);
-    *running.runner.lock().unwrap() = Some(runner);
+    *running.runner.lock().unwrap() = runner;
     let slot = running.child.clone();
     std::thread::spawn(move || {
         let code = loop {
