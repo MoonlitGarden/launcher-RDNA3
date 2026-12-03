@@ -266,51 +266,126 @@ function selectTab(name) {
 
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
 
-// Lines that came while the game ran or the window was out of sight: written to the Log tab
-// when it can be seen again. Every line written while a game ran made the hidden window draw
-// itself again, and WebKit kept those frames: the window's process grew by tens of MB a second,
-// to 8 GB in twelve minutes (2026-11-29).
+// Batch log rendering to reduce WebKit DOM updates.
+// Keep pending messages bounded while rendering is paused.
 const MAX_PENDING_LINES = 2000;
+const LOG_FLUSH_INTERVAL = 250;
+
 let pendingLog = [];
+let logFlushTimer = null;
+let droppedLogLines = 0;
+
+function canRenderLog() {
+  const isCustom =
+    $('[data-path="backend.kind"]')?.value === "custom";
+
+  return !document.hidden && (!gameRunning || isCustom);
+}
+
+function scheduleLogFlush() {
+  if (logFlushTimer !== null || !canRenderLog()) {
+    return;
+  }
+
+  logFlushTimer = setTimeout(() => {
+    logFlushTimer = null;
+
+    if (canRenderLog()) {
+      flushLog();
+    }
+  }, LOG_FLUSH_INTERVAL);
+}
+
+function clearLog() {
+  if (logFlushTimer !== null) {
+    clearTimeout(logFlushTimer);
+    logFlushTimer = null;
+  }
+
+  pendingLog = [];
+  droppedLogLines = 0;
+
+  $("#log").replaceChildren();
+}
+
+function appendLog(line, stream) {
+  pendingLog.push([line, stream]);
+
+  if (pendingLog.length > MAX_PENDING_LINES) {
+    const excess = pendingLog.length - MAX_PENDING_LINES;
+
+    pendingLog.splice(0, excess);
+    droppedLogLines += excess;
+  }
+
+  scheduleLogFlush();
+}
 
 function flushLog() {
+  if (logFlushTimer !== null) {
+    clearTimeout(logFlushTimer);
+    logFlushTimer = null;
+  }
+
+  if (!canRenderLog()) {
+    return;
+  }
+
+  if (pendingLog.length === 0 && droppedLogLines === 0) {
+    return;
+  }
+
+  const log = $("#log");
+
+  if (!log) return;
+
   const lines = pendingLog;
   pendingLog = [];
-  for (const [line, stream] of lines) writeLog(line, stream);
+
+  if (droppedLogLines > 0) {
+    lines.unshift([
+      `# ${droppedLogLines} queued log lines omitted.`,
+      "stdout"
+    ]);
+
+    droppedLogLines = 0;
+  }
+
+  const atBottom =
+    log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+
+  const fragment = document.createDocumentFragment();
+
+  for (const [line, stream] of lines) {
+    const span = document.createElement("span");
+
+    if (stream === "stderr" || stream === "cmd") {
+      span.className = stream;
+    }
+
+    span.textContent =
+      String(line).replace(ANSI, "") + "\n";
+
+    fragment.appendChild(span);
+  }
+
+  // Insert the entire batch at once.
+  log.appendChild(fragment);
+
+  while (log.childNodes.length > MAX_LOG_LINES) {
+    log.removeChild(log.firstChild);
+  }
+
+  if (atBottom) {
+    log.scrollTop = log.scrollHeight;
+  }
 }
 
 document.addEventListener("visibilitychange", () => {
-  const isCustom =
-    $('[data-path="backend.kind"]').value === "custom";
-
-  if (!document.hidden && (!gameRunning || isCustom)) {
+  if (canRenderLog()) {
     flushLog();
   }
 });
-
-function appendLog(line, stream) {
-  const isCustom =
-  $('[data-path="backend.kind"]').value === "custom";
-
-if ((gameRunning && !isCustom) || document.hidden) {
-    pendingLog.push([line, stream]);
-    if (pendingLog.length > MAX_PENDING_LINES) pendingLog.splice(0, pendingLog.length - MAX_PENDING_LINES);
-    return;
-  }
-  writeLog(line, stream);
-}
-
-function writeLog(line, stream) {
-  const log = $("#log");
-  const span = document.createElement("span");
-  if (stream === "stderr" || stream === "cmd") span.className = stream;
-  // The runtime's own log colours its levels with ANSI escapes (ESC[32m...): text only here.
-  span.textContent = line.replace(ANSI, "") + "\n";
-  const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
-  log.appendChild(span);
-  while (log.childNodes.length > MAX_LOG_LINES) log.removeChild(log.firstChild);
-  if (atBottom) log.scrollTop = log.scrollHeight;
-}
 
 let gameRunning = false;
 
@@ -630,7 +705,7 @@ let preparing = false;
 
 async function startPrepare() {
   await save();
-  $("#log").replaceChildren();
+  clearLog();
   prepStep = { n: 1, steps: 3, name: "shaders" };
   preparing = true;
   syncPrepButtons();
@@ -1443,7 +1518,7 @@ async function play(force, prepDone = false) {
     return;
   }
   try {
-    $("#log").replaceChildren();
+    clearLog();
     await showCommand();
     await invoke("launch_game", { config, force });
     setRunning(true);
