@@ -35,7 +35,8 @@ use sixlauncher_core::update::{self, Runtimes};
 #[derive(Default)]
 struct Running {
     child: Arc<Mutex<Option<Child>>>,
-    runner: Mutex<Option<Runner>>,
+    runner: Arc<Mutex<Option<Runner>>>,
+    lifecycle: Arc<Mutex<()>>,
 }
 
 #[derive(Serialize)]
@@ -594,6 +595,18 @@ fn start(
     on_line: OnLine,
     on_exit: OnExit,
 ) -> Result<(), String> {
+    let _lifecycle = running.lifecycle.try_lock()
+    .map_err(|_| {
+        "Another launch or shutdown is in progress"
+            .to_string()
+    })?;
+
+if running.child.lock().unwrap().is_some() {
+    return Err(
+        "The previous application is still active or cleaning up"
+            .into()
+    );
+}
     let mut cmd = l.command().map_err(err)?;
     #[cfg(target_os = "linux")]
 if runner.is_none() {
@@ -723,21 +736,37 @@ if runner.is_none() {
     *running.child.lock().unwrap() = Some(child);
     *running.runner.lock().unwrap() = runner;
     let slot = running.child.clone();
-    std::thread::spawn(move || {
+let lifecycle = running.lifecycle.clone();
+
+std::thread::spawn(move || {
         let code = loop {
             {
                 let mut guard = slot.lock().unwrap();
                 match guard.as_mut().map(|c| c.try_wait()) {
-                    Some(Ok(Some(status))) => {
-                        *guard = None;
-                        break status.code();
-                    }
-                    Some(Ok(None)) => {}
-                    Some(Err(_)) | None => {
-                        *guard = None;
-                        break None;
-                    }
-                }
+    Some(Ok(Some(status))) => {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+
+            if let Some(signal) = status.signal() {
+                emit(
+                    "stdout",
+                    format!(
+                        "# Application terminated by signal {signal}"
+                    ),
+                );
+            }
+        }
+
+        break status.code();
+    }
+
+    Some(Ok(None)) => {}
+
+    Some(Err(_)) | None => {
+        break None;
+    }
+}
             }
             std::thread::sleep(Duration::from_millis(250));
         };
@@ -756,51 +785,140 @@ if runner.is_none() {
                 ),
             );
         }
-        on_exit(&app, code);
+        let _lifecycle = lifecycle.lock().unwrap();
+
+*slot.lock().unwrap() = None;
+
+on_exit(&app, code);
     });
     Ok(())
 }
+#[cfg(target_os = "linux")]
+fn signal_custom_group(
+    pid: u32,
+    signal: &str,
+) -> Result<bool, String> {
+    let status = std::process::Command::new("/usr/bin/kill")
+        .arg(signal)
+        .arg("--")
+        .arg(format!("-{pid}"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(err)?;
 
+    Ok(status.success())
+}
+
+#[cfg(target_os = "linux")]
+fn custom_group_alive(pid: u32) -> Result<bool, String> {
+    signal_custom_group(pid, "-0")
+}
 #[tauri::command]
-fn stop_game(running: State<Running>) -> Result<(), String> {
-    let pid = running.child.lock().unwrap()
-        .as_ref()
-        .map(Child::id);
+async fn stop_game(
+    app: AppHandle,
+    running: State<'_, Running>,
+) -> Result<(), String> {
+    let child_slot = running.child.clone();
+    let runner_slot = running.runner.clone();
+    let lifecycle = running.lifecycle.clone();
 
-    let is_custom = running.runner.lock().unwrap().is_none();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _lifecycle = lifecycle.try_lock()
+            .map_err(|_| {
+                "Another launch or shutdown is in progress"
+                    .to_string()
+            })?;
 
-    #[cfg(target_os = "linux")]
-    if is_custom {
-        if let Some(pid) = pid {
-            let status = std::process::Command::new("/usr/bin/kill")
-                .arg("-KILL")
-                .arg("--")
-                .arg(format!("-{pid}"))
-                .status()
-                .map_err(err)?;
+        let pid = child_slot.lock().unwrap()
+            .as_ref()
+            .map(Child::id);
 
-            if !status.success() {
-                return Err(
-                    "could not terminate custom process group".into()
+        #[cfg(target_os = "linux")]
+        {
+            let is_custom =
+                runner_slot.lock().unwrap().is_none();
+
+            if is_custom {
+                let Some(pid) = pid else {
+                    return Ok(());
+                };
+
+                if !custom_group_alive(pid)? {
+                    return Ok(());
+                }
+
+                let _ = app.emit(
+                    "game-log",
+                    LogLine {
+                        stream: "stdout",
+                        line: "# Requesting graceful shutdown..."
+                            .into(),
+                    },
                 );
+
+                if !signal_custom_group(pid, "-TERM")? {
+                    if custom_group_alive(pid)? {
+                        return Err(
+                            "Could not signal custom process group"
+                                .into()
+                        );
+                    }
+
+                    return Ok(());
+                }
+
+                // Allow five seconds for graceful cleanup.
+                for _ in 0..20 {
+                    std::thread::sleep(
+                        Duration::from_millis(250)
+                    );
+
+                    if !custom_group_alive(pid)? {
+                        return Ok(());
+                    }
+                }
+
+                let _ = app.emit(
+                    "game-log",
+                    LogLine {
+                        stream: "stdout",
+                        line: "# Grace period expired. Forcing termination..."
+                            .into(),
+                    },
+                );
+
+                if !signal_custom_group(pid, "-KILL")?
+                    && custom_group_alive(pid)?
+                {
+                    return Err(
+                        "Could not terminate custom process group"
+                            .into()
+                    );
+                }
+
+                return Ok(());
             }
         }
 
-        return Ok(());
-    }
+        // Preserve the original runner cleanup.
+        if let Some(runner) =
+            runner_slot.lock().unwrap().as_ref()
+            && let Some(mut kill) = runner.kill_command(pid)
+        {
+            let _ = kill.status();
+        }
 
-    // Preserve the original runner cleanup.
-    if let Some(runner) = running.runner.lock().unwrap().as_ref()
-        && let Some(mut kill) = runner.kill_command(pid)
-    {
-        let _ = kill.status();
-    }
+        if let Some(child) =
+            child_slot.lock().unwrap().as_mut()
+        {
+            let _ = child.kill();
+        }
 
-    if let Some(child) = running.child.lock().unwrap().as_mut() {
-        let _ = child.kill();
-    }
-
-    Ok(())
+        Ok(())
+    })
+    .await
+    .map_err(err)?
 }
 
 fn main() {
