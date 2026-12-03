@@ -486,6 +486,60 @@ pub fn guess_backend(exe: &Path) -> Option<BackendKind> {
 
 #[cfg(test)]
 mod tests {
+#[test]
+fn custom_script_configuration_loads() {
+    let cfg = Config::from_toml(
+        r#"
+[custom]
+script = "/tmp/example/run.sh"
+args = ["start", "--verbose"]
+working_dir = "/tmp/example"
+"#,
+    ).unwrap();
+
+    assert_eq!(
+        cfg.custom_script(),
+        Some(PathBuf::from("/tmp/example/run.sh"))
+    );
+
+    assert_eq!(
+        cfg.custom.args,
+        vec!["start", "--verbose"]
+    );
+
+    assert_eq!(
+        cfg.custom_working_dir(),
+        Some(PathBuf::from("/tmp/example"))
+    );
+}
+#[test]
+fn custom_working_dir_defaults_to_script_parent() {
+    let mut cfg = Config::default();
+
+    cfg.custom.script = Some(
+        PathBuf::from("/tmp/example/run.sh")
+    );
+
+    assert_eq!(
+        cfg.custom_working_dir(),
+        Some(PathBuf::from("/tmp/example"))
+    );
+}
+#[test]
+fn custom_configuration_round_trip() {
+    let mut cfg = Config::default();
+
+    cfg.custom.script = Some(
+        PathBuf::from("/tmp/example/run.sh")
+    );
+
+    cfg.custom.args = vec!["start".into()];
+
+    let text = cfg.to_toml().unwrap();
+    let restored = Config::from_toml(&text).unwrap();
+
+    assert_eq!(restored.custom, cfg.custom);
+}
     use super::*;
     use crate::testutil::TempHome;
 
