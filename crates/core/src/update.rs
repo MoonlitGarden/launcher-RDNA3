@@ -160,11 +160,12 @@ pub fn host_card() -> Option<&'static str> {
 
 impl Manifest {
     pub fn asset(&self, kind: BackendKind) -> Option<&Asset> {
-        match kind {
-            BackendKind::Victory => self.victory.as_ref(),
-            BackendKind::Xcl => self.xcl.as_ref(),
-        }
+    match kind {
+        BackendKind::Victory => self.victory.as_ref(),
+        BackendKind::Xcl => self.xcl.as_ref(),
+        BackendKind::Custom => None,
     }
+}
 
     /// The builds of `kind` for this host, best first. A manifest without `builds` (the old
     /// workflow's) offers just its `victory` / `xcl` entry.
@@ -174,6 +175,9 @@ impl Manifest {
 
     /// The builds of `kind` for macOS (`macos`) or for Linux (the others), best first.
     pub fn builds_for(&self, kind: BackendKind, macos: bool) -> Vec<Build> {
+            if kind == BackendKind::Custom {
+        return Vec::new();
+    }
         let fits = |b: &&Build| match b.platform.as_deref() {
             Some("macos") => macos,
             Some(_) => false,
@@ -214,6 +218,7 @@ pub fn exe_name(kind: BackendKind) -> &'static str {
     match kind {
         BackendKind::Victory => "victory.exe",
         BackendKind::Xcl => "xcl.exe",
+        BackendKind::Custom => "run.sh",
     }
 }
 
@@ -228,6 +233,7 @@ fn commit_file(kind: BackendKind) -> &'static str {
     match kind {
         BackendKind::Victory => "VICTORY_COMMIT.txt",
         BackendKind::Xcl => "XCL_COMMIT.txt",
+        BackendKind::Custom => "CUSTOM_COMMIT.txt",
     }
 }
 
@@ -375,6 +381,9 @@ pub fn status_for(manifest: Option<&Manifest>, root: &Path, card: Option<&str>) 
 /// The builds kept in `root`'s previous folder for `kind`, newest first. Only folders
 /// that still hold the backend's executable count.
 pub fn previous_from(root: &Path, kind: BackendKind) -> Vec<PreviousBuild> {
+        if kind == BackendKind::Custom {
+        return Vec::new();
+    }
     let Ok(rd) = fs::read_dir(previous_dir(root, kind)) else { return Vec::new() };
     let mut list: Vec<PreviousBuild> = rd
         .flatten()
@@ -460,6 +469,11 @@ pub fn rollback(kind: BackendKind, id: &str) -> Result<PathBuf> {
 }
 
 pub fn rollback_in(root: &Path, kind: BackendKind, id: &str) -> Result<PathBuf> {
+        if kind == BackendKind::Custom {
+        return Err(Error::Config(
+            "custom scripts do not support managed rollback".into()
+        ));
+    }
     let src = previous_dir(root, kind).join(id);
     if !crate::protons::plain_name(id) || !src.is_dir() {
         return Err(Error::Config(format!("there is no previous {} build {id}", kind.name())));
@@ -639,6 +653,11 @@ pub fn install(
     progress: &mut dyn FnMut(u64, u64),
     check: &mut dyn FnMut(&Path) -> Result<()>,
 ) -> Result<PathBuf> {
+        if kind == BackendKind::Custom {
+        return Err(Error::Config(
+            "custom scripts are managed externally".into()
+        ));
+    }
     let (url, m) = fetch_first(&manifest_urls(), fetch_manifest_from)?;
     let asset = m.pick_for(kind, file, host_card()).ok_or_else(|| match file {
         Some(f) => Error::Config(format!("runtimes.json has no {} build {f}", kind.name())),
@@ -1016,5 +1035,60 @@ mod tests {
         let staging = t.path().join("deep/stage");
         let _ = unpack(BackendKind::Xcl, &path, &staging);
         assert!(!t.path().join("deep/escape").exists());
+    }
+
+    #[test]
+    fn custom_backend_is_not_managed() {
+        let manifest = Manifest::default();
+
+        assert!(manifest.asset(BackendKind::Custom).is_none());
+
+        assert!(
+        manifest.builds_of(BackendKind::Custom).is_empty()
+        );
+
+        assert!(
+        !BackendKind::ALL.contains(&BackendKind::Custom)
+        );
+
+        assert!(
+        BackendKind::SELECTABLE.contains(&BackendKind::Custom)
+        );
+    }
+
+    #[test]
+    fn custom_backend_install_is_rejected() {
+    let result = install(
+        BackendKind::Custom,
+        None,
+        &mut |_, _| {
+            panic!("custom installation must not download anything");
+        },
+        &mut |_| {
+            panic!("custom installation must not reach staging");
+        },
+        );
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn custom_backend_rollback_is_rejected() {
+    let temp = tempfile::tempdir().unwrap();
+
+    let result = rollback_in(
+        temp.path(),
+        BackendKind::Custom,
+        "example",
+        );
+
+        assert!(result.is_err());
+
+        assert!(
+        previous_from(
+            temp.path(),
+            BackendKind::Custom
+        ).is_empty()
+        );
     }
 }

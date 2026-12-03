@@ -237,10 +237,23 @@ pub fn xcl_plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
     Ok(Plan { exe, args, env })
 }
 
+pub fn custom_plan(cfg: &Config) -> Result<Plan> {
+    let exe = cfg.custom_script().ok_or_else(|| {
+        Error::Config("no custom launch script is set".into())
+    })?;
+
+    Ok(Plan {
+        exe,
+        args: cfg.custom.args.clone(),
+        env: cfg.env.clone(),
+    })
+}
+
 pub fn plan(cfg: &Config, game_exe: &Path) -> Result<Plan> {
     match cfg.backend.kind {
         BackendKind::Victory => victory_plan(cfg, game_exe),
         BackendKind::Xcl => xcl_plan(cfg, game_exe),
+        BackendKind::Custom => custom_plan(cfg),
     }
 }
 

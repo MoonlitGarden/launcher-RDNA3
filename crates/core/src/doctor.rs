@@ -273,10 +273,65 @@ pub fn check_runner(cfg: &Config) -> Vec<Check> {
 }
 
 pub fn check_backend(cfg: &Config) -> Vec<Check> {
+        if cfg.backend.kind == BackendKind::Custom {
+        let Some(script) = cfg.custom_script() else {
+            return vec![check(
+                Status::Fail,
+                "backend",
+                "no custom launch script is set",
+            )];
+        };
+
+        if !script.is_absolute() || !script.is_file() {
+            return vec![check(
+                Status::Fail,
+                "backend",
+                format!("invalid script path: {}", script.display()),
+            )];
+        }
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+
+            if !fs::metadata(&script).is_ok_and(|m| {
+                m.permissions().mode() & 0o111 != 0
+            }) {
+                return vec![check(
+                    Status::Fail,
+                    "backend",
+                    format!("script is not executable: {}", script.display()),
+                )];
+            }
+        }
+
+        let Some(cwd) = cfg.custom_working_dir() else {
+            return vec![check(
+                Status::Fail,
+                "working directory",
+                "no working directory is set",
+            )];
+        };
+
+        if !cwd.is_absolute() || !cwd.is_dir() {
+            return vec![check(
+                Status::Fail,
+                "working directory",
+                format!("invalid directory: {}", cwd.display()),
+            )];
+        }
+
+        return vec![check(
+            Status::Ok,
+            "backend",
+            format!("Custom Script: {}", script.display()),
+        )];
+    }
     let Some(exe) = cfg.backend_exe() else {
         let which = match cfg.backend.kind {
             BackendKind::Victory => "victory.exe (VIctory)",
             BackendKind::Xcl => "xcl.exe (LinuxCL)",
+            BackendKind::Custom => "custom launch script",
         };
         return vec![check(Status::Fail, "backend", format!("no backend executable: the Windows build of {which}")).coded("backend.none", &[("which", which.to_string())])];
     };
@@ -465,6 +520,9 @@ pub fn check_performance(cfg: &Config, tools: &perf::Tools) -> Vec<Check> {
 }
 
 pub fn config_checks(cfg: &Config) -> Vec<Check> {
+        if cfg.backend.kind == BackendKind::Custom {
+        return check_backend(cfg);
+    }
     let mut checks = check_runner(cfg);
     checks.extend(check_backend(cfg));
     checks.extend(check_game(cfg));

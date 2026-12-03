@@ -33,7 +33,40 @@ pub struct Launch {
     /// settings want DLSS: NVIDIA's files are put there first ([`crate::streamline`]).
     pub streamline: Option<(PathBuf, PathBuf)>,
 }
+/// Build a launch command for an externally managed script.
+pub fn build_custom(cfg: &Config) -> Result<Launch> {
+    let plan = backends::custom_plan(cfg)?;
 
+    let cwd = cfg.custom_working_dir().ok_or_else(|| {
+        Error::Config("no custom working directory is set".into())
+    })?;
+
+    if !cwd.is_absolute() || !cwd.is_dir() {
+        return Err(Error::Config(
+            format!("invalid working directory: {}", cwd.display())
+        ));
+    }
+
+    if !plan.exe.is_absolute() || !plan.exe.is_file() {
+        return Err(Error::Config(
+            format!("invalid launch script: {}", plan.exe.display())
+        ));
+    }
+
+    let mut argv = vec![plan.exe.to_string_lossy().into_owned()];
+    argv.extend(plan.args);
+
+    Ok(Launch {
+        argv,
+        env: plan.env,
+        cwd,
+        cache: cfg.cache_dir(),
+        prefix: None,
+        guard: None,
+        proton: None,
+        streamline: None,
+    })
+}
 pub fn build(cfg: &Config) -> Result<Launch> {
     let tools = if perf::wanted(cfg) { perf::detect() } else { perf::Tools::default() };
     build_with(cfg, &gpu::list(), &tools)
@@ -41,6 +74,9 @@ pub fn build(cfg: &Config) -> Result<Launch> {
 
 /// [`build`] on a machine with these GPUs and these tools installed.
 pub fn build_with(cfg: &Config, gpus: &[gpu::Gpu], tools: &perf::Tools) -> Result<Launch> {
+        if cfg.backend.kind == crate::config::BackendKind::Custom {
+        return build_custom(cfg);
+    }
     let game_dir = cfg.game_dir().ok_or_else(|| Error::Game("no game folder is set".into()))?;
     let info = gamedir::inspect(&game_dir)?;
     let game_exe = gamedir::resolve_exe(&info)?;
@@ -723,4 +759,128 @@ mod tests {
         assert!(entry.contains("Name=Test Title (SixLauncher)\n"), "{entry}");
         assert!(entry.contains("Exec=/usr/bin/sixlauncher run\n"), "{entry}");
     }
+}
+
+#[cfg(all(test, unix))]
+mod custom_tests {
+    use super::*;
+    use crate::config::BackendKind;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn custom_script_launches_directly() {
+        let temp = tempfile::tempdir().unwrap();
+        let script = temp.path().join("test.sh");
+
+        fs::write(
+            &script,
+            "#!/bin/sh\nprintf '%s\\n' \"$@\"\n",
+        ).unwrap();
+
+        fs::set_permissions(
+            &script,
+            fs::Permissions::from_mode(0o755),
+        ).unwrap();
+
+        let mut cfg = Config::default();
+
+        cfg.backend.kind = BackendKind::Custom;
+        cfg.backend.auto = false;
+
+        cfg.custom.script = Some(script.clone());
+        cfg.custom.args = vec![
+            "hello".into(),
+            "argument with spaces".into(),
+        ];
+
+        cfg.env.insert("TEST_MODE".into(), "1".into());
+
+        let launch = build(&cfg).unwrap();
+
+        assert_eq!(
+            launch.argv,
+            vec![
+                script.to_string_lossy().into_owned(),
+                "hello".into(),
+                "argument with spaces".into(),
+            ]
+        );
+
+        assert_eq!(launch.cwd, temp.path());
+        assert_eq!(launch.env["TEST_MODE"], "1");
+
+        assert!(launch.prefix.is_none());
+        assert!(launch.proton.is_none());
+        assert!(launch.guard.is_none());
+        assert!(launch.streamline.is_none());
+    }
+    
+    #[test]
+    fn custom_script_executes_successfully() {
+        let temp = tempfile::tempdir().unwrap();
+        let script = temp.path().join("test.sh");
+
+        fs::write(
+        &script,
+        "#!/bin/sh\n\
+        echo \"CUSTOM_BACKEND_OK\"\n\
+        echo \"ARG=$1\"\n\
+        echo \"ENV=$TEST_MODE\"\n\
+        echo \"CWD=$(pwd)\"\n",
+        ).unwrap();
+
+        fs::set_permissions(
+        &script,
+        fs::Permissions::from_mode(0o755),
+        ).unwrap();
+
+        let mut cfg = Config::default();
+
+        cfg.backend.kind = BackendKind::Custom;
+        cfg.backend.auto = false;
+
+        cfg.custom.script = Some(script);
+        cfg.custom.args = vec!["hello world".into()];
+
+        cfg.dirs.cache = Some(temp.path().join("cache"));
+
+        cfg.env.insert(
+        "TEST_MODE".into(),
+        "custom-test".into(),
+    );
+
+        assert!(blocking_failures(&cfg).is_empty());
+        assert!(!can_prepare(&cfg));
+        assert!(!prepare_before_play(&cfg));
+
+        let launch = build(&cfg).unwrap();
+
+        let output = launch.command()
+        .unwrap()
+        .output()
+        .unwrap();
+
+        assert!(output.status.success());
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+
+        assert!(stdout.contains("CUSTOM_BACKEND_OK"));
+        assert!(stdout.contains("ARG=hello world"));
+        assert!(stdout.contains("ENV=custom-test"));
+
+        assert!(stdout.contains(&format!(
+        "CWD={}",
+        temp.path().display()
+    )));
+}
+    #[test]
+fn custom_script_missing_is_rejected() {
+    let mut cfg = Config::default();
+
+    cfg.backend.kind = BackendKind::Custom;
+    cfg.backend.auto = false;
+
+    assert!(!blocking_failures(&cfg).is_empty());
+    assert!(build(&cfg).is_err());
+}
 }

@@ -21,7 +21,8 @@ pub enum BackendKind {
     #[serde(alias = "scarlett")]
     Victory,
     /// XCL, from LinuxCL (GDK titles in general).
-    Xcl,
+    Xcl,/// An externally managed launch script.
+    Custom,
 }
 
 impl BackendKind {
@@ -31,12 +32,20 @@ impl BackendKind {
         match self {
             BackendKind::Victory => "victory",
             BackendKind::Xcl => "xcl",
+            BackendKind::Custom => "custom",
         }
     }
+    pub const SELECTABLE: [BackendKind; 3] = [
+        BackendKind::Victory,
+        BackendKind::Xcl,
+        BackendKind::Custom,
+    ];
 
     /// The backend `name` names (`victory`, `xcl`).
     pub fn from_name(name: &str) -> Option<BackendKind> {
-        BackendKind::ALL.into_iter().find(|k| k.name() == name)
+        BackendKind::SELECTABLE
+        .into_iter()
+        .find(|k| k.name() == name)
     }
 
     /// How the backend is called in messages.
@@ -44,6 +53,7 @@ impl BackendKind {
         match self {
             BackendKind::Victory => "VIctory",
             BackendKind::Xcl => "XCL",
+            BackendKind::Custom => "Custom Script",
         }
     }
 }
@@ -367,7 +377,7 @@ pub fn custom_working_dir(&self) -> Option<PathBuf> {
     /// one `auto` picks) and, when it changes, its installed build. `installed` gives that
     /// build's executable for a backend, if one is installed.
     pub fn pick_backend(&mut self, gpus: &[crate::gpu::Gpu], installed: impl Fn(BackendKind) -> Option<PathBuf>) {
-        if !self.backend.auto {
+        if !self.backend.auto || self.backend.kind == BackendKind::Custom {
             return;
         }
         let vendor = match crate::gpu::choose(&self.gpu.device, gpus) {
