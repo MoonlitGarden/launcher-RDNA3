@@ -595,6 +595,12 @@ fn start(
     on_exit: OnExit,
 ) -> Result<(), String> {
     let mut cmd = l.command().map_err(err)?;
+    #[cfg(target_os = "linux")]
+if runner.is_none() {
+    use std::os::unix::process::CommandExt;
+
+    cmd.process_group(0);
+}
     let follow = launch::ProtonLog::start(&l.env);
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("{}: {e}", l.argv[0]))?;
 
@@ -757,16 +763,43 @@ fn start(
 
 #[tauri::command]
 fn stop_game(running: State<Running>) -> Result<(), String> {
-    let pid = running.child.lock().unwrap().as_ref().map(Child::id);
-    // On Windows the process tree hangs from the backend, so it goes first (taskkill /T).
+    let pid = running.child.lock().unwrap()
+        .as_ref()
+        .map(Child::id);
+
+    let is_custom = running.runner.lock().unwrap().is_none();
+
+    #[cfg(target_os = "linux")]
+    if is_custom {
+        if let Some(pid) = pid {
+            let status = std::process::Command::new("/usr/bin/kill")
+                .arg("-KILL")
+                .arg("--")
+                .arg(format!("-{pid}"))
+                .status()
+                .map_err(err)?;
+
+            if !status.success() {
+                return Err(
+                    "could not terminate custom process group".into()
+                );
+            }
+        }
+
+        return Ok(());
+    }
+
+    // Preserve the original runner cleanup.
     if let Some(runner) = running.runner.lock().unwrap().as_ref()
         && let Some(mut kill) = runner.kill_command(pid)
     {
         let _ = kill.status();
     }
+
     if let Some(child) = running.child.lock().unwrap().as_mut() {
         let _ = child.kill();
     }
+
     Ok(())
 }
 
